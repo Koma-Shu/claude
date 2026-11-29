@@ -8,6 +8,7 @@
 <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
 <script src="../../cards.js"></script>
+<script src="../../gamekit.js"></script>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   body{background:radial-gradient(circle at 50% 30%,#0a5c3a,#053522);min-height:100vh;
@@ -29,14 +30,19 @@
   .b-deal{background:#ffe27a;color:#222;} .b-bet{background:#10b981;color:#fff;font-size:.85rem;padding:9px 16px;}
   .bet-row{display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:12px;flex-wrap:wrap;}
   .bet-amt{font-size:1.05rem;color:#ffe27a;font-weight:bold;min-width:60px;text-align:center;}
-  .topbtn{position:fixed;top:12px;border-radius:8px;padding:7px 14px;font-size:.8rem;}
-  .back{left:12px;background:#374151;color:#fff;}
-  .langbtn{position:fixed;top:52px;left:12px;background:#1e1e2e;border:1px solid #444;border-radius:6px;color:#888;font-size:.72rem;padding:5px 10px;cursor:pointer;letter-spacing:1px;}
+  .b-split{background:#f59e0b;color:#222;}
+  #player{display:flex;gap:14px;flex-wrap:wrap;min-height:var(--ch);}
+  .phand{display:flex;flex-direction:column;gap:6px;padding:4px;border-radius:10px;border:2px solid transparent;transition:border-color .15s,background .15s;}
+  #player:not(.split) .phand{padding:0;border:none;}
+  .phand.active{border-color:#ffe27a;background:rgba(255,226,122,.08);}
+  .phand-lbl{font-size:.75rem;font-weight:bold;background:rgba(0,0,0,.35);border-radius:10px;padding:2px 10px;align-self:flex-start;white-space:nowrap;}
+  .phand-lbl.res-win,.phand-lbl.res-dbust,.phand-lbl.res-bj{color:#7dffb0;} .phand-lbl.res-lose,.phand-lbl.res-bust{color:#ff9090;} .phand-lbl.res-push{color:#ffe27a;}
+  #player.split .hand{gap:0;}
+  #player.split .hand .pcard+.pcard{margin-left:-30px;}
+  #rating-slot{width:100%;max-width:640px;margin-top:22px;}
 </style>
 </head>
 <body>
-<button class="topbtn back" id="backbtn" onclick="location.href='arcade.html'">戻る</button>
-<button class="langbtn" id="langbtn">EN</button>
 <h1 id="title">ブラックジャック</h1>
 <div class="chips" id="chips"></div>
 
@@ -46,7 +52,7 @@
 </div>
 <div class="area">
   <div class="label"><span id="player-lbl">あなた</span> <span class="score-badge" id="pscore">–</span></div>
-  <div class="hand" id="player"></div>
+  <div id="player"></div>
 </div>
 
 <div class="msg" id="msg"></div>
@@ -57,6 +63,7 @@
   <button class="b-bet" onclick="changeBet(50)">+50</button>
 </div>
 <div class="controls" id="controls"></div>
+<div id="rating-slot"></div>
 
 <script>
 const L={
@@ -67,59 +74,105 @@ const L={
   push:{ja:'引き分け',en:'Push'},bust:{ja:'バスト！',en:'Bust!'},
   bj:{ja:'ブラックジャック！',en:'Blackjack!'},dbust:{ja:'ディーラー バスト！',en:'Dealer busts!'},
   broke:{ja:'チップ切れ！「配る」で500にリセット',en:'Out of chips! Deal to reset to 500'},
-  back:{ja:'戻る',en:'Back'},double:{ja:'ダブル',en:'Double'},
+  double:{ja:'ダブル',en:'Double'},split:{ja:'スプリット',en:'Split'},
+  hand:{ja:'ハンド',en:'Hand'},onTable:{ja:'場',en:'on table'},
+  r_win:{ja:'勝ち',en:'Win'},r_lose:{ja:'負け',en:'Lose'},r_push:{ja:'引分',en:'Push'},
+  r_bust:{ja:'バスト',en:'Bust'},r_bj:{ja:'BJ',en:'BJ'},r_dbust:{ja:'勝ち',en:'Win'},
+  reset:{ja:'チップを500にリセットしました',en:'Chips reset to 500'},
 };
-let lang=localStorage.getItem('lang')||'ja';
+let lang=localStorage.getItem('lang')==='en'?'en':'ja';
 const t=k=>(L[k]&&L[k][lang])||k;
 const C=window.CARDS;
+const START_CHIPS=500, MIN_BET=50;
+// `chips` is the bankroll NOT on the table: bets are taken when they are placed (deal/double/split)
+// and saved immediately, so reloading mid-round cannot undo a losing hand.
 let chips=parseInt(localStorage.getItem('bj_chips'),10);
-if(!Number.isFinite(chips)||chips<0)chips=500;
-let deck,player,dealer,bet=100,phase='bet',msgKey='',msgCls='';
-let holeEl=null, dealing=false, baseBet=100, doubled=false;
+if(!Number.isFinite(chips)||chips<0)chips=START_CHIPS;
+// hands: [{cards, bet, doubled, done, split, el, result, net}]  cur: index of the active hand
+let deck,hands=[],cur=0,dealer=[],bet=100,phase='bet',msgKey='',msgCls='',lastNet=0;
+let holeEl=null, dealing=false, baseBet=100;
 function saveChips(){try{localStorage.setItem('bj_chips',String(chips));}catch(_){}}
 const $=id=>document.getElementById(id);
+const hand=()=>hands[cur];
 
+function cardVal(c){ return c.rank==='A'?11:(['J','Q','K','10'].includes(c.rank)?10:c.value); }
 function handValue(h){
   let v=0,aces=0;
-  for(const c of h){ if(c.rank==='A'){v+=11;aces++;} else if(['J','Q','K','10'].includes(c.rank))v+=10; else v+=c.value; }
+  for(const c of h){ if(c.rank==='A'){v+=11;aces++;} else v+=cardVal(c); }
   while(v>21&&aces){v-=10;aces--;}
   return v;
 }
 function isBJ(h){return h.length===2&&handValue(h)===21;}
+// natural blackjack only counts on the original (unsplit) hand
+function handBJ(h){return hands.length===1&&!h.split&&isBJ(h.cards);}
+function onTable(){return hands.reduce((s,h)=>s+h.bet,0);}
+
+function canDouble(){
+  const h=hand(); if(!h)return false;
+  return h.cards.length===2&&!h.doubled&&!(h.split&&h.cards[0].rank==='A')&&chips>=h.bet;
+}
+function canSplit(){
+  const h=hand(); if(!h)return false;
+  return hands.length===1&&h.cards.length===2&&cardVal(h.cards[0])===cardVal(h.cards[1])&&chips>=h.bet;
+}
+
+function btn(cls,key,fn){const b=document.createElement('button');b.className=cls;b.textContent=t(key);b.onclick=fn;return b;}
+
+function renderHands(){
+  const multi=hands.length>1;
+  $('player').classList.toggle('split',multi);
+  hands.forEach((h,i)=>{
+    const lb=h.el.querySelector('.phand-lbl');
+    lb.style.display=multi?'flex':'none';
+    if(multi){
+      let s=`${t('hand')} ${i+1} · ${h.cards.length?handValue(h.cards):'–'} · ${h.bet}`;
+      if(h.result) s+=` · ${t('r_'+h.result)}`;
+      lb.textContent=s;
+      lb.className='phand-lbl'+(h.result?' res-'+h.result:'');
+    }
+    h.el.classList.toggle('active',multi&&phase==='player'&&i===cur);
+  });
+}
 
 function renderControls(){
+  document.title=t('title');
   $('title').textContent=t('title');$('dealer-lbl').textContent=t('dealer');$('player-lbl').textContent=t('player');
-  $('backbtn').textContent=t('back');
-  $('chips').textContent=`💰 ${t('chips')}: ${chips}`;
+  const tb=onTable();
+  $('chips').textContent=`💰 ${t('chips')}: ${chips}`+(tb&&phase!=='over'&&phase!=='bet'?`  (${t('onTable')}: ${tb})`:'');
   $('betamt').textContent=bet;
-  $('pscore').textContent=player.length?handValue(player):'–';
+  const h=hand();
+  $('pscore').style.display=hands.length>1?'none':'';
+  $('pscore').textContent=h&&h.cards.length?handValue(h.cards):'–';
   if(phase==='player'&&dealer.length) $('dscore').textContent=handValue([dealer[0]])+' +?';
   else $('dscore').textContent=dealer.length?handValue(dealer):'–';
-  const m=$('msg');m.textContent=msgKey?t(msgKey):'';m.className='msg '+msgCls;
+  renderHands();
+  const m=$('msg');
+  // split rounds show a per-hand summary, rebuilt on every render so it follows the language
+  if(phase==='over'&&hands.length>1) m.textContent=summary()+(msgKey==='broke'?' — '+t('broke'):'');
+  else m.textContent=msgKey?t(msgKey):'';
+  m.className='msg '+msgCls;
   const ctr=$('controls');ctr.innerHTML='';
   $('betrow').style.display=(phase==='bet')?'flex':'none';
   if(phase==='bet'){
-    const b=document.createElement('button');b.className='b-deal';b.textContent=t('deal');
-    b.onclick=startRound;ctr.appendChild(b);
+    ctr.appendChild(btn('b-deal','deal',startRound));
   } else if(phase==='player'&&!dealing){
-    const h=document.createElement('button');h.className='b-hit';h.textContent=t('hit');h.onclick=hit;
-    const s=document.createElement('button');s.className='b-stand';s.textContent=t('stand');s.onclick=stand;
-    ctr.appendChild(h);ctr.appendChild(s);
-    // Double down: first two cards only, and only if chips cover the doubled bet
-    if(player.length===2&&!doubled&&chips>=bet*2){
-      const d=document.createElement('button');d.className='b-double';d.textContent=t('double');d.onclick=doubleDown;
-      ctr.appendChild(d);
-    }
+    ctr.appendChild(btn('b-hit','hit',hit));
+    ctr.appendChild(btn('b-stand','stand',stand));
+    // Double: first two cards of a hand (also after a split, except split aces) if chips cover it
+    if(canDouble()) ctr.appendChild(btn('b-double','double',doubleDown));
+    if(canSplit()) ctr.appendChild(btn('b-split','split',split));
   } else if(phase==='over'){
-    const b=document.createElement('button');b.className='b-deal';b.textContent=t('deal');
-    b.onclick=()=>{
-      if(chips<=0){chips=500;saveChips();}
-      phase='bet';msgKey='';renderControls();
-    };ctr.appendChild(b);
+    ctr.appendChild(btn('b-deal','deal',newBet));
   }
 }
 
-function changeBet(d){ bet=Math.max(50,Math.min(chips,bet+d)); renderControls(); }
+function newBet(){
+  if(dealing)return;
+  if(chips<=0){chips=START_CHIPS;saveChips();bet=Math.min(baseBet,chips);if(window.GAMEKIT)GAMEKIT.toast(t('reset'));}
+  phase='bet';msgKey='';renderControls();
+}
+
+function changeBet(d){ if(phase!=='bet')return; bet=Math.max(Math.min(MIN_BET,chips),Math.min(chips,bet+d)); renderControls(); }
 
 function dealOneCard(container, card, faceUp, onDone){
   const el=C.cardEl(card,false);
@@ -130,32 +183,47 @@ function dealOneCard(container, card, faceUp, onDone){
   });
 }
 
+function makeHandEl(){
+  const w=document.createElement('div');w.className='phand';
+  const lb=document.createElement('div');lb.className='phand-lbl';lb.style.display='none';
+  const cs=document.createElement('div');cs.className='hand';
+  w.appendChild(lb);w.appendChild(cs);
+  $('player').appendChild(w);
+  return w;
+}
+const cardsEl=h=>h.el.querySelector('.hand');
+
 function startRound(){
-  if(dealing)return;
-  if(chips<=0){chips=500;saveChips();}
+  if(dealing||phase!=='bet')return;
+  if(chips<=0){chips=START_CHIPS;}
   if(chips<bet)bet=chips;
-  baseBet=bet; doubled=false;
+  if(bet<=0)return;
+  baseBet=bet;
+  chips-=bet; saveChips();
   deck=C.shuffle(C.makeDeck());
-  player=[deck.pop(),deck.pop()];
+  const p=[deck.pop(),deck.pop()];
   dealer=[deck.pop(),deck.pop()];
+  hands=[]; cur=0;
   phase='player'; msgKey=''; msgCls='';
   dealing=true;
-  renderControls();
 
   const dEl=$('dealer'),pEl=$('player');
-  const oldEls=[...Array.from(dEl.children),...Array.from(pEl.children)];
+  const oldEls=[...dEl.querySelectorAll('.pcard'),...pEl.querySelectorAll('.pcard')];
   holeEl=null;
 
   const doNewDeal=()=>{
     dEl.innerHTML='';pEl.innerHTML='';
+    hands=[{cards:[p[0],p[1]],bet:bet,doubled:false,done:false,split:false,el:makeHandEl(),result:'',net:0}];
+    renderControls();
+    const hc=cardsEl(hands[0]);
     // P1 → D1 → P2 → D2(hole, face-down)
-    dealOneCard(pEl,player[0],true,()=>{
+    dealOneCard(hc,p[0],true,()=>{
       dealOneCard(dEl,dealer[0],true,()=>{
-        dealOneCard(pEl,player[1],true,()=>{
+        dealOneCard(hc,p[1],true,()=>{
           dealOneCard(dEl,dealer[1],false,el=>{
             holeEl=el;
             dealing=false;
-            if(isBJ(player)||isBJ(dealer)){phase='dealer';setTimeout(dealerPlay,300);}
+            if(isBJ(p)||isBJ(dealer)){phase='dealer';setTimeout(dealerPlay,300);}
             renderControls();
           });
         });
@@ -163,6 +231,7 @@ function startRound(){
     });
   };
 
+  renderControls();
   if(oldEls.length===0){ doNewDeal(); return; }
   let exited=0;
   oldEls.forEach(el=>C.exitCard(el,()=>{
@@ -171,33 +240,69 @@ function startRound(){
   }));
 }
 
-function hit(){
-  if(dealing||phase!=='player')return;
+// Deal one face-up card to the active hand, then cb(value)
+function drawToHand(cb){
+  const h=hand();
   dealing=true;
   renderControls();
-  const card=deck.pop();player.push(card);
-  dealOneCard($('player'),card,true,()=>{
+  const card=deck.pop();h.cards.push(card);
+  dealOneCard(cardsEl(h),card,true,()=>{
     dealing=false;
-    $('pscore').textContent=handValue(player);
-    if(handValue(player)>21){ finish(); } else renderControls();
+    cb(handValue(h.cards));
+  });
+}
+
+function hit(){
+  if(dealing||phase!=='player')return;
+  drawToHand(v=>{
+    if(v>=21){ hand().done=true; nextHand(); } else renderControls();
   });
 }
 
 function doubleDown(){
-  if(dealing||phase!=='player'||player.length!==2||doubled||chips<bet*2)return;
-  doubled=true; bet*=2;
-  dealing=true;
-  renderControls();
-  const card=deck.pop();player.push(card);
-  dealOneCard($('player'),card,true,()=>{
-    dealing=false;
-    $('pscore').textContent=handValue(player);
-    if(handValue(player)>21){ finish(); } else stand();
+  if(dealing||phase!=='player'||!canDouble())return;
+  const h=hand();
+  chips-=h.bet; h.bet*=2; h.doubled=true; saveChips();
+  drawToHand(()=>{ h.done=true; nextHand(); });
+}
+
+function split(){
+  if(dealing||phase!=='player'||!canSplit())return;
+  const h=hand();
+  chips-=h.bet; saveChips();
+  const moved=h.cards.pop();
+  const h2={cards:[moved],bet:h.bet,doubled:false,done:false,split:true,el:makeHandEl(),result:'',net:0};
+  h.split=true;
+  hands.push(h2);
+  // move the second card's element into the new hand
+  const els=cardsEl(h).querySelectorAll('.pcard');
+  if(els.length>1) cardsEl(h2).appendChild(els[els.length-1]);
+  SND.sfx.flip&&SND.sfx.flip();
+  const aces=h.cards[0].rank==='A';
+  drawToHand(v=>{
+    if(aces){
+      // split aces: exactly one card each, then stand
+      h.done=true; cur=1;
+      drawToHand(()=>{ h2.done=true; nextHand(); });
+    } else if(v>=21){ h.done=true; nextHand(); }
+    else renderControls();
   });
 }
 
-function stand(){
+// Move on to the next unfinished hand, or to the dealer.
+function nextHand(){
+  const i=hands.findIndex(h=>!h.done);
+  if(i<0){ stand(true); return; }
+  cur=i;
+  const h=hand();
+  if(h.cards.length<2){
+    drawToHand(v=>{ if(v>=21){h.done=true;nextHand();} else renderControls(); });
+  } else renderControls();
+}
+
+function stand(all){
   if(dealing||phase!=='player')return;
+  if(all!==true){ hand().done=true; if(hands.some(h=>!h.done)){ nextHand(); return; } }
   phase='dealer';
   renderControls();
   // Reveal hole card
@@ -209,7 +314,8 @@ function stand(){
 }
 
 function dealerPlay(){
-  if(handValue(dealer)<17&&handValue(player)<=21&&!isBJ(player)){
+  const live=hands.some(h=>handValue(h.cards)<=21&&!handBJ(h));
+  if(handValue(dealer)<17&&live){
     dealing=true;
     const card=deck.pop();dealer.push(card);
     dealOneCard($('dealer'),card,true,()=>{
@@ -221,44 +327,97 @@ function dealerPlay(){
 }
 
 function finish(){
-  // Reveal hole if still face-down (e.g. player bust before stand)
+  // Reveal hole if still face-down (e.g. natural blackjack)
   const doFinish=()=>{
     phase='over';
-    const pv=handValue(player),dv=handValue(dealer);
-    const pbj=isBJ(player),dbj=isBJ(dealer);
-    let outcome;
-    if(pv>21){outcome=-1;msgKey='bust';}
-    else if(pbj&&!dbj){outcome=1.5;msgKey='bj';}
-    else if(dbj&&!pbj){outcome=-1;msgKey='lose';}
-    else if(dv>21){outcome=1;msgKey='dbust';}
-    else if(pv>dv){outcome=1;msgKey='win';}
-    else if(pv<dv){outcome=-1;msgKey='lose';}
-    else{outcome=0;msgKey='push';}
-    if(outcome>0){chips+=Math.floor(bet*outcome);msgCls='win';SND.sfx.win&&SND.sfx.win();}
-    else if(outcome<0){chips-=bet;msgCls='lose';SND.sfx.lose&&SND.sfx.lose();}
-    else{msgCls='push';SND.sfx.point&&SND.sfx.point();}
-    if(window.TRACK&&TRACK.result)TRACK.result(outcome>0?'win':outcome<0?'loss':'draw');
-    bet=Math.min(baseBet,Math.max(50,chips));
+    const dv=handValue(dealer),dbj=isBJ(dealer);
+    let net=0,returned=0;
+    for(const h of hands){
+      const pv=handValue(h.cards),pbj=handBJ(h);
+      let o,r;
+      if(pv>21){o=-1;r='bust';}
+      else if(pbj&&!dbj){o=1.5;r='bj';}
+      else if(dbj&&!pbj){o=-1;r='lose';}
+      else if(dv>21){o=1;r='dbust';}
+      else if(pv>dv){o=1;r='win';}
+      else if(pv<dv){o=-1;r='lose';}
+      else{o=0;r='push';}
+      h.net=o<0?-h.bet:Math.floor(h.bet*o);
+      h.result=r;
+      returned+=o<0?0:h.bet+h.net;
+      net+=h.net;
+    }
+    chips+=returned;
+    msgCls=net>0?'win':net<0?'lose':'push';
+    if(net>0){SND.sfx.win&&SND.sfx.win();}
+    else if(net<0){SND.sfx.lose&&SND.sfx.lose();}
+    else{SND.sfx.point&&SND.sfx.point();}
+    if(window.TRACK&&TRACK.result)TRACK.result(net>0?'win':net<0?'loss':'draw');
+    msgKey=hands.length===1?hands[0].result:'';
+    lastNet=net;
+    bet=Math.min(baseBet,Math.max(MIN_BET,chips));
+    if(chips<MIN_BET&&chips>0)bet=chips;
     saveChips();
     if(chips<=0)msgKey='broke';
-    $('dscore').textContent=handValue(dealer);
+    $('dscore').textContent=dv;
     renderControls();
   };
   if(holeEl&&holeEl.classList.contains('back')){
     C.flipCard(holeEl,dealer[1],()=>{ SND.sfx.flip&&SND.sfx.flip(); doFinish(); });
   } else doFinish();
 }
+function summary(){
+  return hands.map((h,i)=>`${t('hand')}${i+1}: ${t('r_'+h.result)}`).join(' / ')+`  (${lastNet>=0?'+':''}${lastNet})`;
+}
 
-$('langbtn').textContent=lang==='ja'?'EN':'JA';
-$('langbtn').onclick=()=>{
-  lang=lang==='ja'?'en':'ja';
-  localStorage.setItem('lang',lang);
-  $('langbtn').textContent=lang==='ja'?'EN':'JA';
-  document.documentElement.lang=lang;
-  document.title=t('title');
-  renderControls();
-};
-player=[];dealer=[];renderControls();
+function relabel(l){ lang=l; renderControls(); }
+document.addEventListener('keydown',e=>{
+  if(e.target&&e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))return;
+  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+  // Enter/Space on GAMEKIT or other non-game buttons belongs to that button
+  if(e.target&&e.target.closest&&e.target.closest('button,a')&&!e.target.closest('#controls,#betrow'))return;
+  const k=e.key.toLowerCase();
+  if(phase==='player'&&!dealing){
+    if(k==='h')hit(); else if(k==='s')stand(); else if(k==='d'&&canDouble())doubleDown(); else if(k==='p'&&canSplit())split();
+  } else if(phase==='bet'){
+    if(k==='enter'||k===' '){e.preventDefault();startRound();}
+    else if(k==='arrowup'||k==='arrowright')changeBet(MIN_BET); else if(k==='arrowdown'||k==='arrowleft')changeBet(-MIN_BET);
+  } else if(phase==='over'&&(k==='enter'||k===' ')){e.preventDefault();newBet();}
+});
+
+if(window.GAMEKIT){
+  GAMEKIT.langButton(relabel);
+  GAMEKIT.help({
+    ja:'<h3>目的</h3><p>カードの合計を21に近づけ、ディーラーより高ければ勝ち。21を超えるとバスト（負け）。</p>'+
+      '<h3>カードの数え方</h3><ul><li>2〜10：数字どおり</li><li>J・Q・K：10</li><li>A：11 または 1（有利な方）</li></ul>'+
+      '<h3>操作</h3><ul><li><b>ヒット</b> (H)：もう1枚引く</li><li><b>スタンド</b> (S)：このハンドを確定</li>'+
+      '<li><b>ダブル</b> (D)：最初の2枚のときだけ。ベットを倍にして1枚だけ引く（スプリット後も可、Aのスプリット後は不可）</li>'+
+      '<li><b>スプリット</b> (P)：最初の2枚が同じ数値（10・J・Q・Kは同じ扱い）なら、同額を追加して2つのハンドに分ける。1回まで。Aを分けた場合は各1枚ずつ配られて自動でスタンド</li>'+
+      '<li>ベットは ±50 ボタン（または矢印キー）で調整、「配る」(Enter) で開始</li></ul>'+
+      '<h3>ディーラー</h3><p>16以下は必ず引き、17以上（ソフト17含む）で止まります。</p>'+
+      '<h3>配当</h3><table><tr><td>ブラックジャック（最初の2枚で21）</td><td><b>3:2</b>（100→+150）</td></tr>'+
+      '<tr><td>勝ち／ディーラーバスト</td><td><b>1:1</b></td></tr><tr><td>引き分け</td><td>ベット返却</td></tr>'+
+      '<tr><td>負け／バスト</td><td>ベット没収</td></tr></table>'+
+      '<p>スプリット後の A+10 は21ですがブラックジャックではなく 1:1 です。ディーラーのブラックジャックには、こちらもブラックジャックでなければ負けです。</p>'+
+      '<h3>チップ</h3><p>チップはこのブラウザに保存されます。ベットは配った時点で引かれるため、途中で再読み込みするとそのベットは失われます。0枚になったら「配る」で500に戻ります。</p>',
+    en:'<h3>Goal</h3><p>Get closer to 21 than the dealer without going over. Over 21 is a bust (you lose).</p>'+
+      '<h3>Card values</h3><ul><li>2–10: face value</li><li>J, Q, K: 10</li><li>A: 11 or 1 (whichever helps)</li></ul>'+
+      '<h3>Actions</h3><ul><li><b>Hit</b> (H): take another card</li><li><b>Stand</b> (S): keep this hand</li>'+
+      '<li><b>Double</b> (D): first two cards only. Double your bet and take exactly one card (allowed after a split, but not on split aces)</li>'+
+      '<li><b>Split</b> (P): if your first two cards have the same value (10/J/Q/K count alike), add an equal bet and play them as two hands. Once per round. Split aces get one card each and stand automatically</li>'+
+      '<li>Adjust the bet with ±50 (or arrow keys); press Deal (Enter) to start</li></ul>'+
+      '<h3>Dealer</h3><p>Dealer must hit 16 or less and stands on all 17s (including soft 17).</p>'+
+      '<h3>Payouts</h3><table><tr><td>Blackjack (21 with first two cards)</td><td><b>3:2</b> (100 → +150)</td></tr>'+
+      '<tr><td>Win / dealer busts</td><td><b>1:1</b></td></tr><tr><td>Push (tie)</td><td>bet returned</td></tr>'+
+      '<tr><td>Lose / bust</td><td>bet lost</td></tr></table>'+
+      '<p>A+10 after a split is 21, not blackjack, and pays 1:1. A dealer blackjack beats everything except a player blackjack.</p>'+
+      '<h3>Chips</h3><p>Chips are saved in this browser. Bets are taken when the cards are dealt, so reloading mid-round forfeits that bet. When you run out, press Deal to reset to 500.</p>',
+  });
+  GAMEKIT.rating('blackjack',{mount:'#rating-slot'});
+}
+document.documentElement.lang=lang;
+if(chips<=0)msgKey='broke'; else if(bet>chips)bet=chips;
+hands=[];dealer=[];renderControls();
 if(typeof SND!=='undefined'){SND.createBtn(document.body);SND.startBGM('game');}
 </script>
 <script src="../../nav.js"></script>

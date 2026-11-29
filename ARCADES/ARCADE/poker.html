@@ -8,11 +8,13 @@
 <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
 <script src="../../cards.js"></script>
+<script src="../../netplay.js"></script>
+<script src="../../gamekit.js"></script>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   body{background:radial-gradient(circle at 50% 25%,#1a3a5c,#0a1a30);min-height:100vh;
     font-family:'Hiragino Sans','Meiryo','Segoe UI',sans-serif;color:#eaf4ff;
-    display:flex;flex-direction:column;align-items:center;padding:54px 12px 80px;--cw:60px;--ch:85px;}
+    display:flex;flex-direction:column;align-items:center;padding:54px 12px 150px;--cw:60px;--ch:85px;}
   h1{font-size:1.4rem;letter-spacing:4px;color:#ffe27a;margin-bottom:4px;}
   .chips{font-size:.9rem;color:#ffe27a;margin-bottom:8px;}
   .area{width:100%;max-width:580px;margin:5px 0;}
@@ -33,15 +35,31 @@
   .hint{font-size:.78rem;opacity:.7;margin-bottom:8px;text-align:center;}
   .topbtn{position:fixed;top:12px;border-radius:8px;padding:7px 14px;font-size:.8rem;cursor:pointer;border:none;}
   .topbtn.back{left:12px;background:#374151;color:#fff;}
-  .topbtn.mode{right:12px;background:#7c3aed;color:#fff;}
+  body.online{padding-top:72px;}
+  .modebar{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:2px 0 8px;max-width:580px;}
+  .modebar button{font-size:.74rem;padding:7px 11px;border-radius:8px;background:#374151;color:#cbd5e1;letter-spacing:0;}
+  .modebar button.on{background:#7c3aed;color:#fff;}
+  .diffrow{display:flex;gap:6px;align-items:center;justify-content:center;margin-top:14px;flex-wrap:wrap;}
+  .diffrow span{font-size:.75rem;color:#aaa;margin-right:4px;}
+  .diffrow button{font-size:.75rem;padding:4px 10px;border-radius:6px;color:#fff;background:#374151;letter-spacing:0;}
+  .diffrow button.on{background:#3b82f6;}
+  .potinfo{font-size:.8rem;color:#ffe27a;text-align:center;min-height:18px;margin-top:6px;letter-spacing:1px;}
+  .b-fold{background:#ef4444;color:#fff;}.b-call{background:#10b981;color:#fff;}
+  .b-raise{background:#3b82f6;color:#fff;}.b-allin{background:#f59e0b;color:#222;}
+  .controls.hu button{padding:10px 14px;font-size:.88rem;letter-spacing:0;}
+  .seat-tag{font-size:.7rem;background:#ffe27a;color:#222;border-radius:50%;padding:0 5px;margin-left:4px;font-weight:bold;}
+  .bet-tag{color:#7dd3fc;}
+  #rating-slot{width:100%;max-width:580px;margin-top:16px;}
   .pcard.held{outline:3px solid #ffe27a;outline-offset:1px;}
   .held-tag{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:.65rem;color:#ffe27a;font-weight:bold;}
 </style>
 </head>
 <body>
 <button class="topbtn back" id="backbtn" onclick="location.href='arcade.html'">戻る</button>
-<button class="topbtn mode" id="modebtn"></button>
 <h1 id="title">ポーカー</h1>
+<div class="modebar" id="modebar">
+  <button id="m-draw"></button><button id="m-holdem"></button><button id="m-l2p"></button><button id="m-on"></button>
+</div>
 <div class="chips" id="chips"></div>
 
 <div class="area">
@@ -52,6 +70,7 @@
 <div class="area" id="comm-area" style="display:none">
   <div class="comm-lbl" id="comm-lbl">COMMUNITY</div>
   <div class="community" id="community"></div>
+  <div class="potinfo" id="potinfo"></div>
 </div>
 
 <div class="msg" id="msg"></div>
@@ -63,6 +82,8 @@
 </div>
 
 <div class="controls" id="controls"></div>
+<div class="diffrow" id="diffrow"></div>
+<div id="rating-slot"></div>
 
 <script>
 const L={
@@ -83,6 +104,19 @@ const L={
   community:{ja:'共通カード',en:'COMMUNITY'},
   hintHoldem:{ja:'手札2枚＋共通5枚で最強の5枚役を作ります',en:'Best 5-card hand from your 2 + 5 community'},
   easy:{ja:'弱',en:'Easy'},normal:{ja:'普通',en:'Normal'},hard:{ja:'強',en:'Hard'},diff:{ja:'難易度',en:'Difficulty'},
+  mDraw:{ja:'ドロー (CPU)',en:'5-Draw (CPU)'},mHoldem:{ja:'テキサス (CPU)',en:'Hold\'em (CPU)'},
+  mL2p:{ja:'ローカル2P',en:'Local 2P'},mOn:{ja:'オンライン',en:'Online'},
+  p1:{ja:'プレイヤー1',en:'Player 1'},p2:{ja:'プレイヤー2',en:'Player 2'},opp:{ja:'相手',en:'Opponent'},
+  fold:{ja:'フォールド',en:'Fold'},check:{ja:'チェック',en:'Check'},call:{ja:'コール',en:'Call'},
+  raise:{ja:'レイズ',en:'Raise'},bet:{ja:'ベット',en:'Bet'},pot:{ja:'ポット',en:'Pot'},allin:{ja:'オールイン',en:'All-in'},
+  blinds:{ja:'ブラインド',en:'Blinds'},hand:{ja:'ハンド',en:'Hand'},
+  nextHand:{ja:'次のハンド',en:'Next Hand'},newMatch:{ja:'新しいマッチ',en:'New Match'},
+  yourTurn:{ja:'あなたの番です',en:'Your turn'},oppTurn:{ja:'相手の番です…',en:'Opponent\'s turn…'},
+  sending:{ja:'送信中…',en:'Sending…'},waitNext:{ja:'どちらかが「次のハンド」を押すと始まります',en:'Either player can start the next hand'},
+  oppLeft:{ja:'相手が退出しました',en:'Opponent left the game'},
+  byFold:{ja:'フォールド勝ち',en:'opponent folded'},split:{ja:'引き分け（ポットを分配）',en:'Split pot'},
+  matchWin:{ja:'マッチ勝利！',en:'Match won!'},matchLose:{ja:'マッチ敗北…',en:'Match lost…'},
+  wins:{ja:'の勝ち',en:' wins'},turnOf:{ja:'の番です',en:'\'s turn'},
 };
 let lang=localStorage.getItem('lang')||'ja';
 const t=k=>(L[k]&&L[k][lang])||k;
@@ -92,6 +126,14 @@ let difficulty=localStorage.getItem('poker_diff')||'medium';
 if(difficulty==='normal')difficulty='medium'; // legacy value from old button bug
 let deck,you,cpu,held,phase='deal',chips=500,msgKey='',msgCls='',busy=false;
 let community,street; // holdem: street 0=preflop,1=flop,2=turn,3=river,4=showdown
+// Heads-up Hold'em with betting (local 2P pass-and-play / online). Solo modes above are unchanged.
+let gameMode='solo';   // 'solo' | 'local2p' | 'online'
+let hs=null;           // heads-up state (JSON-safe; online it is rooms.state)
+let viewer=-1;         // local2p: seat whose hole cards are face up (-1 = none, e.g. during a handoff)
+let huBottom=0;        // local2p: seat drawn at the bottom of the table
+let myIdx=0;           // online: 0 = host, 1 = guest
+let onlineRole=null,roomId=null,onlineSeq=-1,sbar=null,pushQ=Promise.resolve(),pushing=0,lastPushed=null;
+let sending=false,sendTid=null,oppLeft=false,lastActId=null,trackedKey=null,fxKey=null;
 const RNAMES=['hc','pair','twopair','trips','straight','flush','fh','quads','sf','rf'];
 
 // ── Hand evaluation ───────────────────────────────────────────────
@@ -104,11 +146,11 @@ function evalHand(h){
   let uniq=[...new Set(vals)];
   let straight=uniq.length===5&&(uniq[4]-uniq[0]===4);
   let high=vals[4];
-  if(uniq.length===5 && JSON.stringify(uniq)===JSON.stringify([1,10,11,12,13])){straight=true;high=13;}
+  if(uniq.length===5 && JSON.stringify(uniq)===JSON.stringify([1,10,11,12,13])){straight=true;high=14;} // broadway beats K-high
   if(uniq.length===5 && uniq[0]===1 && uniq[1]===2 && uniq[4]===5){straight=true;high=5;}
   let cat,tiebreak;
   const c0=groups[0][0],c1=(groups[1]||[0])[0];
-  if(straight&&flush&&high===13&&uniq.includes(1)){cat=9;tiebreak=[14];}
+  if(straight&&flush&&high===14){cat=9;tiebreak=[14];}
   else if(straight&&flush){cat=8;tiebreak=[high];}
   else if(c0===4){cat=7;tiebreak=[groups[0][1],groups[1][1]];}
   else if(c0===3&&c1===2){cat=6;tiebreak=[groups[0][1],groups[1][1]];}
@@ -159,13 +201,23 @@ function currentRankName(){
 function setStaticText(){
   $('title').textContent=t('title');$('you-lbl').textContent=t('you');$('cpu-lbl').textContent=t('cpu');
   $('backbtn').textContent=t('back');
-  $('modebtn').textContent=(mode==='draw')?t('modeDraw'):t('modeHoldem');
+  $('m-draw').textContent=t('mDraw');$('m-holdem').textContent=t('mHoldem');
+  $('m-l2p').textContent=t('mL2p');$('m-on').textContent=t('mOn');
+  $('m-draw').classList.toggle('on',gameMode==='solo'&&mode==='draw');
+  $('m-holdem').classList.toggle('on',gameMode==='solo'&&mode==='holdem');
+  $('m-l2p').classList.toggle('on',gameMode==='local2p');
+  $('m-on').classList.toggle('on',gameMode==='online');
   $('chips').textContent=`💰 ${t('chips')}: ${chips}`;
+  $('chips').style.display=gameMode==='solo'?'':'none';
+  $('diffrow').style.display=gameMode==='solo'?'':'none';
   $('comm-lbl').textContent=t('community');
-  $('comm-area').style.display=(mode==='holdem')?'block':'none';
+  $('comm-area').style.display=(gameMode!=='solo'||mode==='holdem')?'block':'none';
+  if(gameMode==='solo')$('potinfo').textContent='';
 }
 function renderControls(){
+  if(gameMode!=='solo'){renderHU();return;}
   setStaticText();
+  $('controls').classList.remove('hu');
   const m=$('msg');m.textContent=msgKey?t(msgKey):'';m.className='msg '+msgCls;
   $('yourrank').textContent=currentRankName();
   const ctr=$('controls');ctr.innerHTML='';
@@ -191,6 +243,7 @@ function mkBtn(cls,txt,fn){const b=document.createElement('button');b.className=
 
 // Full static render of card areas (used when not animating)
 function renderCards(){
+  if(gameMode!=='solo'){renderHU();return;}
   const yEl=$('you'),cEl=$('cpu');yEl.innerHTML='';cEl.innerHTML='';
   (you||[]).forEach((c,i)=>{
     const el=C.cardEl(c,true);
@@ -360,40 +413,442 @@ function finishHoldem(){
   renderControls();
 }
 
+// TRACK rule: every finished hand vs CPU (showdown) or online (showdown or fold) is one game and
+// reports exactly one result (split pot = draw). Local 2P (pass-and-play) never reports.
 function settle(r){
+  if(window.TRACK&&TRACK.result)TRACK.result(r>0?'win':r<0?'loss':'draw');
   if(r>0){msgKey='win';msgCls='win';chips+=100;SND.sfx.win&&SND.sfx.win();}
   else if(r<0){msgKey='lose';msgCls='lose';chips=Math.max(0,chips-100);SND.sfx.lose&&SND.sfx.lose();}
   else{msgKey='push';msgCls='push';SND.sfx.point&&SND.sfx.point();}
 }
 
-$('modebtn').onclick=()=>{
-  if(busy)return;
-  mode=(mode==='draw')?'holdem':'draw';
-  localStorage.setItem('poker_mode',mode);
+
+// ══ Heads-up Texas Hold'em engine (2 humans) ═══════════════════════
+// Blinds 10/20, stacks 500, blinds double every 6 hands. A match ends when a player has no chips.
+const HU={stack:500,sb:10,bb:20,levelHands:6};
+function huNewMatch(matchNo){
+  const s={match:matchNo||1,hand:0,stacks:[HU.stack,HU.stack],button:1,phase:'handover'};
+  huStartHand(s);return s;
+}
+function huMax(s){return Math.max(s.bets[0],s.bets[1]);}
+function huNeeds(s,i){return s.stacks[i]>0&&(!s.acted[i]||s.bets[i]<huMax(s));}
+function huPut(s,p,n){n=Math.max(0,Math.min(n,s.stacks[p]));s.stacks[p]-=n;s.bets[p]+=n;}
+function huStartHand(s){
+  s.hand++;s.button=1-s.button;
+  const lv=Math.floor((s.hand-1)/HU.levelHands);s.sb=HU.sb<<lv;s.bb=HU.bb<<lv;
+  const d=C.shuffle(C.makeDeck());
+  s.hole=[[d.pop(),d.pop()],[d.pop(),d.pop()]];
+  s.board=[d.pop(),d.pop(),d.pop(),d.pop(),d.pop()];
+  s.street=0;s.pot=0;s.bets=[0,0];s.acted=[false,false];s.result=null;s.last=null;s.phase='bet';
+  const b=s.button;
+  huPut(s,b,s.sb);huPut(s,1-b,s.bb);   // heads-up: the button posts the small blind and acts first preflop
+  s.lastRaise=s.bb;s.toAct=b;
+  if(!huNeeds(s,b)){s.toAct=1-b;if(!huNeeds(s,1-b))huRoundDone(s);}
+  huTurnFields(s);
+}
+// What player p may do now (null if it is not p's turn).
+function huLegal(s,p){
+  if(!s||s.phase!=='bet'||s.toAct!==p)return null;
+  const o=1-p,mx=huMax(s),need=mx-s.bets[p];
+  const maxTo=Math.min(s.bets[p]+s.stacks[p],s.bets[o]+s.stacks[o]); // no point betting more than the opponent can match
+  const r={fold:need>0,check:need<=0,call:need>0,callAmt:Math.min(need,s.stacks[p]),raise:maxTo>mx,maxTo};
+  r.minTo=Math.min(maxTo,mx+Math.max(s.lastRaise,s.bb));
+  return r;
+}
+function huAct(s,p,a){
+  const L=huLegal(s,p);if(!L||!a)return false;
+  if(a.t==='fold'){
+    if(!L.fold)return false;
+    s.last={p,t:'fold'};huCollect(s);huAward(s,1-p,'fold');huTurnFields(s);return true;
+  }
+  if(a.t==='check'){if(!L.check)return false;}
+  else if(a.t==='call'){if(!L.call)return false;huPut(s,p,L.callAmt);}
+  else if(a.t==='raise'){
+    const to=Math.round(+a.to);
+    if(!L.raise||!(to>=L.minTo&&to<=L.maxTo))return false;
+    const mx=huMax(s);s.lastRaise=Math.max(s.lastRaise,to-mx);
+    huPut(s,p,to-s.bets[p]);s.acted[1-p]=false;
+  }else return false;
+  s.acted[p]=true;
+  s.last={p,t:a.t,amt:s.bets[p],allin:s.stacks[p]===0};
+  const o=1-p;
+  if(huNeeds(s,o))s.toAct=o;
+  else if(!huNeeds(s,p))huRoundDone(s);
+  huTurnFields(s);return true;
+}
+// Move bets into the pot, refunding any uncalled part.
+function huCollect(s){
+  const hi=s.bets[0]>=s.bets[1]?0:1,lo=1-hi,d=s.bets[hi]-s.bets[lo];
+  if(d>0){s.stacks[hi]+=d;s.bets[hi]-=d;}
+  s.pot+=s.bets[0]+s.bets[1];s.bets=[0,0];
+}
+function huRoundDone(s){
+  huCollect(s);
+  if(s.street>=3||s.stacks[0]===0||s.stacks[1]===0){s.street=4;huShowdown(s);return;}  // all-in: run out the board
+  s.street++;s.acted=[false,false];s.lastRaise=s.bb;s.toAct=1-s.button;
+}
+function huShowdown(s){
+  const e0=bestHand(s.hole[0].concat(s.board)),e1=bestHand(s.hole[1].concat(s.board));
+  const c=cmp(e0,e1);
+  huAward(s,c>0?0:c<0?1:-1,'showdown',[e0.cat,e1.cat]);
+}
+function huAward(s,w,kind,ranks){
+  const pot=s.pot;
+  if(w>=0)s.stacks[w]+=pot;
+  else{const h=Math.floor(pot/2);s.stacks[0]+=h;s.stacks[1]+=h;s.stacks[1-s.button]+=pot-2*h;}
+  s.pot=0;s.result={w,kind,pot,ranks:ranks||null};
+  s.phase=(s.stacks[0]===0||s.stacks[1]===0)?'matchover':'handover';
+}
+// Fields read by netplay.js's stale-opponent notice.
+function huTurnFields(s){
+  s.turn=s.phase==='bet'?s.toAct:'next';
+  s.gameOver=s.phase==='matchover';
+  s.over=s.phase!=='bet';   // between hands nobody "owes" a move
+}
+function huNext(){
+  if(!hs)return false;
+  if(hs.phase==='handover')huStartHand(hs);
+  else if(hs.phase==='matchover'){const m=(hs.match||1)+1;hs=huNewMatch(m);}
+  else return false;
+  return true;
+}
+function huRevealN(s){return s.street>=4?5:(s.street===0?0:s.street+2);}
+
+// ── Heads-up rendering ─────────────────────────────────────────────
+function seatName(i){
+  if(gameMode==='online')return i===myIdx?t('you'):t('opp');
+  return i===0?t('p1'):t('p2');
+}
+function huFaceUp(i){
+  if(!hs)return false;
+  if(hs.result&&hs.result.kind==='showdown')return true;
+  if(hs.phase!=='bet')return gameMode==='online'&&i===myIdx;
+  if(gameMode==='online')return i===myIdx;
+  return viewer===i;
+}
+function huSeatLabel(i){
+  let txt=`${seatName(i)} 💰${hs.stacks[i]}`;
+  if(hs.bets[i]>0)txt+=` · ${t('bet')} ${hs.bets[i]}`;
+  return txt;
+}
+function actText(a){
+  if(!a)return '';
+  const nm=seatName(a.p);
+  if(a.t==='fold')return `${nm}: ${t('fold')}`;
+  if(a.t==='check')return `${nm}: ${t('check')}`;
+  if(a.allin)return `${nm}: ${t('allin')} (${a.amt})`;
+  if(a.t==='call')return `${nm}: ${t('call')} (${a.amt})`;
+  return `${nm}: ${t('raise')} → ${a.amt}`;
+}
+function canActHere(){
+  if(!hs||hs.phase!=='bet'||oppLeft)return false;
+  if(gameMode==='online')return hs.toAct===myIdx&&!sending&&onlineRole!=null;
+  return viewer===hs.toAct;
+}
+function renderHU(){
+  setStaticText();
+  const ctr=$('controls');ctr.innerHTML='';ctr.classList.add('hu');
+  if(!hs){$('cpu').innerHTML='';$('you').innerHTML='';$('community').innerHTML='';
+    $('potinfo').textContent='';$('msg').textContent=t('oppTurn');$('hint').textContent='';return;}
+  const bot=gameMode==='online'?myIdx:huBottom,top=1-bot;
+  const dealer=i=>i===hs.button?' <span class="seat-tag">D</span>':'';
+  $('cpu-lbl').innerHTML=GAMEKIT.esc(huSeatLabel(top))+dealer(top);
+  $('you-lbl').innerHTML=GAMEKIT.esc(huSeatLabel(bot))+dealer(bot);
+  const rn=i=>{const n=huRevealN(hs);return (huFaceUp(i)&&n>=3)?t(RNAMES[bestHand(hs.hole[i].concat(hs.board.slice(0,n))).cat]):'';};
+  $('yourrank').textContent=rn(bot);
+  const tr=rn(top);if(tr&&hs.result&&hs.result.kind==='showdown')$('cpu-lbl').innerHTML+=' — <span class="rank-name">'+GAMEKIT.esc(tr)+'</span>';
+  const yEl=$('you'),cEl=$('cpu'),comEl=$('community');
+  yEl.innerHTML='';cEl.innerHTML='';comEl.innerHTML='';
+  hs.hole[bot].forEach(c=>yEl.appendChild(C.cardEl(c,huFaceUp(bot))));
+  hs.hole[top].forEach(c=>cEl.appendChild(C.cardEl(c,huFaceUp(top))));
+  const n=huRevealN(hs);
+  hs.board.forEach((c,i)=>comEl.appendChild(C.cardEl(c,i<n)));
+  const potNow=hs.pot+hs.bets[0]+hs.bets[1];
+  $('potinfo').textContent=`${t('pot')} ${hs.phase==='bet'?potNow:(hs.result?hs.result.pot:0)} · ${t('blinds')} ${hs.sb}/${hs.bb} · ${t('hand')} #${hs.hand}`;
+  // message + hint
+  const m=$('msg');let mt='',mc='';
+  if(oppLeft){mt=t('oppLeft');mc='lose';}
+  else if(hs.result){
+    const r=hs.result;
+    if(r.w<0){mt=t('split');mc='push';}
+    else{
+      const why=r.kind==='fold'?t('byFold'):t(RNAMES[r.ranks[r.w]]);
+      if(gameMode==='online'){mt=(r.w===myIdx?t('win'):t('lose').replace('CPU',t('opp')))+` (${t('pot')} ${r.pot} · ${why})`;mc=r.w===myIdx?'win':'lose';}
+      else{mt=`${seatName(r.w)}${t('wins')}! (${t('pot')} ${r.pot} · ${why})`;mc='win';}
+    }
+    if(hs.phase==='matchover'){
+      const w=hs.stacks[0]>0?0:1;
+      mt+=' — '+(gameMode==='online'?(w===myIdx?t('matchWin'):t('matchLose')):`🏆 ${seatName(w)}`);
+    }
+  }else if(gameMode==='online'){mt=hs.toAct===myIdx?(sending?t('sending'):t('yourTurn')):t('oppTurn');}
+  else{mt=seatName(hs.toAct)+t('turnOf');}
+  m.textContent=mt;m.className='msg '+mc;
+  $('hint').textContent=hs.phase==='bet'?actText(hs.last):(hs.phase==='handover'&&gameMode==='online'?t('waitNext'):'');
+  // controls
+  if(oppLeft)return;
+  if(hs.phase!=='bet'){
+    ctr.appendChild(mkBtn('b-deal',hs.phase==='matchover'?t('newMatch'):t('nextHand'),()=>huUserNext()));
+    return;
+  }
+  if(!canActHere())return;
+  const L=huLegal(hs,hs.toAct);if(!L)return;
+  const p=hs.toAct,mx=huMax(hs);
+  if(L.fold)ctr.appendChild(mkBtn('b-fold',t('fold'),()=>huUserAct({t:'fold'})));
+  if(L.check)ctr.appendChild(mkBtn('b-call',t('check'),()=>huUserAct({t:'check'})));
+  if(L.call)ctr.appendChild(mkBtn('b-call',`${L.callAmt>=hs.stacks[p]?t('allin'):t('call')} ${L.callAmt}`,()=>huUserAct({t:'call'})));
+  if(L.raise){
+    const word=(mx>0||hs.street===0)?t('raise'):t('bet');
+    const opts=[L.minTo];
+    const potTo=mx+(potNow+(mx-hs.bets[p]));            // pot-sized raise
+    if(potTo>L.minTo&&potTo<L.maxTo)opts.push(potTo);
+    opts.forEach((to,k)=>ctr.appendChild(mkBtn('b-raise',to>=L.maxTo?`${t('allin')} ${to}`:(k?`${t('pot')} → ${to}`:`${word} → ${to}`),()=>huUserAct({t:'raise',to}))));
+    if(L.minTo<L.maxTo)ctr.appendChild(mkBtn('b-allin',`${t('allin')} ${L.maxTo}`,()=>huUserAct({t:'raise',to:L.maxTo})));
+  }
+}
+
+// ── Side effects (sound / TRACK) for a state that may have just changed ──
+function huEffects(prevLast){
+  if(!hs)return;
+  if(hs.result){
+    const key=hs.match+':'+hs.hand;
+    if(fxKey!==key){
+      fxKey=key;const r=hs.result;
+      if(gameMode==='online'){
+        const res=r.w<0?'draw':r.w===myIdx?'win':'loss';
+        if(res==='win')SND.sfx.win&&SND.sfx.win();else if(res==='loss')SND.sfx.lose&&SND.sfx.lose();else SND.sfx.point&&SND.sfx.point();
+        if(trackedKey!==key){trackedKey=key;window.TRACK&&TRACK.result&&TRACK.result(res);}
+      }else{r.w<0?(SND.sfx.point&&SND.sfx.point()):(SND.sfx.win&&SND.sfx.win());}
+    }
+  }else if(JSON.stringify(hs.last)!==JSON.stringify(prevLast)){
+    if(hs.last&&hs.last.t!=='check')SND.sfx.coin?SND.sfx.coin():(SND.sfx.click&&SND.sfx.click());
+    else SND.sfx.flip&&SND.sfx.flip();
+  }
+}
+
+// ── Local 2P (pass-and-play) ──────────────────────────────────────
+let handoffOpen=false;
+function l2pAfter(){
+  if(gameMode!=='local2p')return;
+  if(hs.phase==='bet'&&viewer!==hs.toAct){
+    // hide every hole card BEFORE the (translucent) handoff screen appears
+    viewer=-1;huBottom=hs.toAct;renderHU();
+    if(handoffOpen)return;
+    handoffOpen=true;
+    const who=hs.toAct;
+    NETPLAY.showHandoff(seatName(who),lang,()=>{handoffOpen=false;if(gameMode!=='local2p'||!hs)return;viewer=hs.toAct;huBottom=viewer;renderHU();});
+    return;
+  }
+  if(hs.phase!=='bet')viewer=-1;
+  renderHU();
+}
+function huUserAct(a){
+  if(!canActHere())return;
+  if(gameMode==='local2p'){
+    const prev=hs.last;
+    if(huAct(hs,hs.toAct,a)){huEffects(prev);l2pAfter();}
+    return;
+  }
+  if(onlineRole==='host'){
+    const prev=hs.last;
+    if(huAct(hs,myIdx,a)){huEffects(prev);pushOnline();renderHU();}
+  }else guestSend(a);
+}
+function huUserNext(){
+  if(!hs||hs.phase==='bet'||oppLeft)return;
   SND.sfx.click&&SND.sfx.click();
-  you=[];cpu=[];community=[];phase='deal';msgKey='';msgCls='';
+  if(gameMode==='local2p'){huNext();viewer=-1;l2pAfter();return;}
+  if(onlineRole==='host'){huNext();pushOnline();renderHU();}
+  else guestSend({t:'next'});
+}
+
+// ── Online (host-authoritative) ───────────────────────────────────
+// The host owns rooms.state and is the only side that deals and applies moves. The guest sends a
+// move by writing the last state back with pendingAct={t,to,base:seq,id}; the host validates and
+// applies it, then pushes the next state with seq+1. Each client renders only its own hole cards
+// until a showdown.
+function huPublic(){
+  const st=JSON.parse(JSON.stringify(hs));delete st.pendingAct;
+  huTurnFields(st);st.seq=++onlineSeq;hs.seq=st.seq;return st;
+}
+function pushOnline(st){
+  if(!roomId)return;
+  st=st||huPublic();lastPushed=st;
+  const rid=roomId;pushing++;
+  pushQ=pushQ.then(async()=>{
+    for(let i=0;i<3;i++){
+      try{await NETPLAY.pushState(rid,st);break;}
+      catch(e){console.warn('poker push retry',e);await new Promise(r=>setTimeout(r,800));}
+    }
+  }).finally(()=>{pushing--;});
+}
+function guestSend(a){
+  if(sending||!roomId||!hs)return;
+  sending=true;renderHU();
+  const st=JSON.parse(JSON.stringify(hs));
+  st.pendingAct={t:a.t,to:a.to,base:onlineSeq,id:NETPLAY.genTok()};
+  st.turn='host';st.over=false;
+  const rid=roomId;
+  (async()=>{
+    let ok=false;
+    for(let i=0;i<3&&!ok;i++){
+      try{await NETPLAY.pushState(rid,st);ok=true;}
+      catch(e){await new Promise(r=>setTimeout(r,800));}
+    }
+    if(!ok&&roomId===rid){sending=false;GAMEKIT.toast(t2('送信できませんでした','Could not send your move'));renderHU();}
+  })();
+  clearTimeout(sendTid);
+  // safety net: if nothing comes back, let the player try again
+  sendTid=setTimeout(()=>{if(sending){sending=false;renderHU();}},15000);
+}
+function guestApply(st){
+  if(!st||!st.hole||st.seq<=onlineSeq)return false;
+  const prev=hs?hs.last:null;
+  onlineSeq=st.seq;
+  hs=JSON.parse(JSON.stringify(st));delete hs.pendingAct;
+  sending=false;clearTimeout(sendTid);
+  huEffects(prev);
+  return true;
+}
+function onPoll(room){
+  if(gameMode!=='online'||!room||!room.state)return;
+  const st=room.state;
+  if(st.left!=null&&st.left!==myIdx){
+    if(!oppLeft){oppLeft=true;NETPLAY.stopPoll();NETPLAY.deleteRoom(roomId);SND.sfx.lose&&SND.sfx.lose();renderHU();}
+    return;
+  }
+  if(onlineRole==='guest'){if(guestApply(st))renderHU();return;}
+  // host
+  const pa=st.pendingAct;
+  if(pa&&pa.base===onlineSeq&&st.seq===onlineSeq&&pa.id!==lastActId){
+    lastActId=pa.id;
+    const prev=hs.last;
+    if(pa.t==='next'){if(hs.phase!=='bet')huNext();}
+    else huAct(hs,1-myIdx,{t:pa.t,to:pa.to});
+    huEffects(prev);
+    pushOnline();renderHU();   // always answer (even an invalid move) so the guest unlocks
+    return;
+  }
+  // the room holds something other than our latest state (stale guest write / lost push): repair it
+  if(pushing===0&&lastPushed&&(st.seq!==lastPushed.seq||pa))pushOnline(lastPushed);
+}
+function startOnline(){
+  oppLeft=false;sending=false;lastActId=null;trackedKey=null;
+  fxKey=hs&&hs.result?(hs.match+':'+hs.hand):null;
+  pushQ=Promise.resolve();pushing=0;
+  if(sbar)sbar.remove();
+  sbar=NETPLAY.statusBar(lang);
+  sbar.set((onlineRole==='host'?t2('🌐 ホスト','🌐 Host'):t2('🌐 ゲスト','🌐 Guest'))+' · '+roomId);
+  document.body.classList.add('online');
+  NETPLAY.startPoll(roomId,1200,onPoll);
   renderCards();renderControls();
+}
+function leaveOnline(){
+  if(gameMode==='online'&&roomId&&!oppLeft&&hs){
+    const st=JSON.parse(JSON.stringify(lastPushed||hs));delete st.pendingAct;st.left=myIdx;st.gameOver=true;
+    NETPLAY.pushState(roomId,st).catch(()=>{});
+  }
+  NETPLAY.stopPoll();document.body.classList.remove('online');
+  if(sbar){sbar.remove();sbar=null;}
+  clearTimeout(sendTid);
+  onlineRole=null;roomId=null;onlineSeq=-1;lastPushed=null;sending=false;oppLeft=false;
+}
+function t2(ja,en){return lang==='en'?en:ja;}
+
+function setSoloMode(m){
+  if(busy)return;
+  if(gameMode==='online')leaveOnline();
+  gameMode='solo';hs=null;viewer=-1;
+  mode=m;localStorage.setItem('poker_mode',mode);
+  SND.sfx.click&&SND.sfx.click();
+  you=[];cpu=[];community=[];phase='deal';msgKey='';msgCls='';street=0;
+  renderCards();renderControls();
+}
+$('m-draw').onclick=()=>setSoloMode('draw');
+$('m-holdem').onclick=()=>setSoloMode('holdem');
+$('m-l2p').onclick=()=>{
+  if(busy)return;
+  if(gameMode==='online')leaveOnline();
+  gameMode='local2p';SND.sfx.click&&SND.sfx.click();
+  hs=huNewMatch(0);viewer=-1;l2pAfter();
+};
+$('m-on').onclick=()=>{
+  if(busy)return;
+  let pend=null;
+  NETPLAY.showLobby({
+    game:'poker',lang,
+    initState:()=>{pend=huNewMatch(0);const st=JSON.parse(JSON.stringify(pend));st.seq=0;huTurnFields(st);return st;},
+    onHost:(id,room)=>{
+      leaveOnline();
+      gameMode='online';onlineRole='host';myIdx=0;roomId=id;
+      hs=JSON.parse(JSON.stringify((room&&room.state&&room.state.hole)?room.state:pend));delete hs.pendingAct;
+      onlineSeq=hs.seq||0;lastPushed=JSON.parse(JSON.stringify(hs));
+      startOnline();
+    },
+    onJoin:(room)=>{
+      leaveOnline();
+      gameMode='online';onlineRole='guest';myIdx=1;roomId=room.id;
+      onlineSeq=-1;hs=null;
+      if(room.state&&room.state.hole)guestApply(room.state);
+      startOnline();
+    },
+    onCancel:()=>{}
+  });
 };
 
 you=[];cpu=[];community=[];held=[];street=0;
-renderCards();renderControls();
-// Difficulty row for poker
-const pokerDiffRow=document.createElement('div');
-pokerDiffRow.style.cssText='position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;z-index:10;';
-const pokerDiffLbl=document.createElement('span');pokerDiffLbl.style.cssText='font-size:.75rem;color:#aaa;margin-right:4px;';pokerDiffLbl.textContent=t('diff')+':';
-pokerDiffRow.appendChild(pokerDiffLbl);
+// Difficulty row (solo only) — inline so it never sits under the BGM/SE buttons.
 const DIFFS=[['easy','easy'],['medium','normal'],['hard','hard']]; // [value, label key]
-DIFFS.forEach(([d,lab])=>{
-  const b=document.createElement('button');
-  b.style.cssText=`font-size:.75rem;font-weight:bold;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;color:#fff;background:${d===difficulty?'#3b82f6':'#374151'};`;
-  b.textContent=t(lab);
-  b.onclick=()=>{
-    difficulty=d;localStorage.setItem('poker_diff',d);
-    pokerDiffRow.querySelectorAll('button').forEach((x,i)=>{x.style.background=DIFFS[i][0]===difficulty?'#3b82f6':'#374151';});
-  };
-  pokerDiffRow.appendChild(b);
+function renderDiff(){
+  const row=$('diffrow');row.innerHTML='';
+  const lbl=document.createElement('span');lbl.textContent=t('diff')+':';row.appendChild(lbl);
+  DIFFS.forEach(([d,lab])=>{
+    const b=document.createElement('button');b.className=d===difficulty?'on':'';b.dataset.d=d;
+    b.textContent=t(lab);
+    b.onclick=()=>{difficulty=d;localStorage.setItem('poker_diff',d);
+      row.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.d===difficulty));};
+    row.appendChild(b);
+  });
+}
+renderDiff();
+renderCards();renderControls();
+
+// ── GAMEKIT: language toggle, rules, rating ──
+GAMEKIT.langButton(l=>{
+  lang=l;renderDiff();
+  if(gameMode==='online'&&sbar&&roomId)sbar.set((onlineRole==='host'?t2('🌐 ホスト','🌐 Host'):t2('🌐 ゲスト','🌐 Guest'))+' · '+roomId);
+  if(gameMode==='solo'){if(!busy&&!(mode==='holdem'&&phase==='play'))renderCards();renderControls();}
+  else renderHU();
 });
-document.body.appendChild(pokerDiffRow);
+const RANK_ROWS=[['rf','A K Q J 10 (同スート / same suit)'],['sf','9 8 7 6 5 ♠'],['quads','8 8 8 8 K'],['fh','Q Q Q 4 4'],
+  ['flush','A J 8 5 2 ♥'],['straight','6 5 4 3 2'],['trips','7 7 7 K 2'],['twopair','J J 4 4 9'],['pair','10 10 A 6 3'],['hc','A Q 9 6 3']];
+const rankTable=l=>'<table>'+RANK_ROWS.map(([k,ex],i)=>`<tr><td>${i+1}</td><td><b>${L[k][l]}</b></td><td><code>${ex.replace(/ \(.*\)/,'')}</code></td></tr>`).join('')+'</table>';
+GAMEKIT.help({
+  ja:`<h3>モード</h3><ul>
+<li><b>ドロー (CPU)</b>: 5枚配られます。残したいカードをタップしてから交換し、CPUと役を比べます。</li>
+<li><b>テキサス (CPU)</b>: 手札2枚＋共通カード5枚のうち最強の5枚で勝負します。</li>
+<li><b>ローカル2P</b>: 1台の端末を2人で回すヘッズアップ・ホールデム。自分の番の画面をタップすると手札が見えます。相手の手札は見ないでください。</li>
+<li><b>オンライン</b>: ルームコードで友達とヘッズアップ・ホールデム。相手の手札はショーダウンまで表示されません。</li></ul>
+<h3>ベット (2P / オンライン)</h3><ul>
+<li>チップ500から開始。ブラインド10/20、6ハンドごとに倍。ディーラー(D)がSBで、プリフロップは先にアクション。</li>
+<li><b>フォールド</b>=降りる / <b>チェック</b>=パス / <b>コール</b>=同額を出す / <b>レイズ</b>=上乗せ / <b>オールイン</b>=全部賭ける。</li>
+<li>リバー後に残っていればショーダウン。チップが0になった方の負け（マッチ終了）。</li></ul>
+<h3>役の強さ（強い順）</h3>${rankTable('ja')}
+<p>同じ役なら数字の高い方が勝ち（Aが最強、A-2-3-4-5のストレートは5ハイ）。スートに強弱はありません。</p>
+<h3>戦績</h3><p>ログイン中はCPU戦・オンラインの1ハンドごとに勝敗を記録します（引き分け＝分配）。ローカル2Pは記録しません。</p>`,
+  en:`<h3>Modes</h3><ul>
+<li><b>5-Draw (CPU)</b>: you get 5 cards; tap the ones to HOLD, draw once, then compare hands with the CPU.</li>
+<li><b>Hold'em (CPU)</b>: best 5 cards out of your 2 hole cards + 5 community cards.</li>
+<li><b>Local 2P</b>: heads-up Hold'em passing one device. Tap the hand-off screen to see your cards — don't peek at your opponent's.</li>
+<li><b>Online</b>: heads-up Hold'em with a friend via a room code. The opponent's cards stay hidden until showdown.</li></ul>
+<h3>Betting (2P / Online)</h3><ul>
+<li>500 chips each. Blinds 10/20, doubling every 6 hands. The dealer (D) posts the small blind and acts first preflop.</li>
+<li><b>Fold</b> = give up / <b>Check</b> = pass / <b>Call</b> = match the bet / <b>Raise</b> = increase / <b>All-in</b> = bet everything.</li>
+<li>If both remain after the river, it's a showdown. A player with no chips left loses the match.</li></ul>
+<h3>Hand rankings (best first)</h3>${rankTable('en')}
+<p>Same category: higher cards win (Ace high; A-2-3-4-5 is a 5-high straight). Suits never break ties.</p>
+<h3>Stats</h3><p>When logged in, every finished hand vs CPU or online records one win/loss/draw (split pot = draw). Local 2P is not recorded.</p>`
+},{title:{ja:'ルール・役一覧',en:'Rules & Hands'}});
+GAMEKIT.rating('poker',{mount:'#rating-slot'});
 if(typeof SND!=='undefined'){SND.createBtn(document.body);SND.startBGM('game');}
 </script>
 <script src="../../nav.js"></script>

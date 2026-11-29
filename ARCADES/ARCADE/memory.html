@@ -9,29 +9,30 @@
 <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
 <script src="../../cards.js"></script>
+<script src="../../gamekit.js"></script>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   body{background:radial-gradient(circle at 50% 25%,#2a1a4a,#120a24);min-height:100vh;
     font-family:'Hiragino Sans','Meiryo','Segoe UI',sans-serif;color:#f0eaff;
-    display:flex;flex-direction:column;align-items:center;padding:50px 10px 30px;--cw:54px;--ch:76px;}
+    display:flex;flex-direction:column;align-items:center;padding:50px 10px 120px;--cw:54px;--ch:76px;}
   h1{font-size:1.4rem;letter-spacing:4px;color:#d4b0ff;margin-bottom:8px;}
   .scores{display:flex;gap:24px;margin-bottom:6px;font-size:.95rem;}
   .sc{padding:5px 16px;border-radius:14px;background:rgba(0,0,0,.3);font-weight:bold;}
   .sc.act{outline:2px solid #d4b0ff;}
   .turn{font-size:.85rem;opacity:.85;margin-bottom:12px;min-height:20px;}
   .grid{display:grid;gap:8px;justify-content:center;}
-  .cell{cursor:pointer;transition:opacity .4s;}
-  .cell.matched{opacity:0;pointer-events:none;}
-  .controls{margin-top:16px;display:flex;gap:12px;}
+  #grid .pcard{transition:opacity .4s;}
+  #grid .pcard.matched{opacity:.12!important;pointer-events:none;}
+  .controls{margin-top:16px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;}
+  button:disabled{opacity:.45;cursor:default;}
   button{font-family:inherit;font-size:.9rem;font-weight:bold;border:none;border-radius:10px;padding:10px 22px;cursor:pointer;}
   .b-new{background:#d4b0ff;color:#222;}.b-size{background:#7c3aed;color:#fff;}
-  .topbtn{position:fixed;top:12px;left:12px;background:#374151;color:#fff;border-radius:8px;padding:7px 14px;font-size:.8rem;cursor:pointer;border:none;}
+  #rating-slot{width:100%;max-width:420px;margin-top:18px;}
   .win-msg{font-size:1.2rem;font-weight:bold;margin-top:14px;}
   .win-msg.w{color:#7dffb0;}.win-msg.l{color:#ff9090;}.win-msg.d{color:#ffe27a;}
 </style>
 </head>
 <body>
-<button class="topbtn" id="backbtn" onclick="location.href='arcade.html'">戻る</button>
 <h1 id="title">神経衰弱</h1>
 <div class="scores">
   <div class="sc" id="sc-you"></div>
@@ -44,51 +45,67 @@
   <button class="b-new" id="newbtn"></button>
   <button class="b-size" id="sizebtn"></button>
 </div>
+<div id="modes" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;justify-content:center;"></div>
+<div id="diffrow" style="margin-top:8px;display:flex;gap:6px;align-items:center;justify-content:center;"></div>
+<div id="rating-slot"></div>
 
 <script>
 const L={
   title:{ja:'神経衰弱',en:'Memory'},you:{ja:'あなた',en:'You'},cpu:{ja:'CPU',en:'CPU'},
   yourturn:{ja:'あなたの番',en:'Your turn'},
-  oppturn:{ja:'の番…',en:'\'s turn…'},
+  oppturn:{ja:'の番…',en:'\'s turn…'},turnOf:{ja:'の番',en:'\'s turn'},
   newgame:{ja:'新しいゲーム',en:'New Game'},
-  win:{ja:'あなたの勝ち！',en:'You win!'},lose:{ja:'の勝ち…',en:' wins…'},draw:{ja:'引き分け',en:'Draw'},
-  pairs:{ja:'ペア',en:'pairs'},back:{ja:'戻る',en:'Back'},
+  win:{ja:'あなたの勝ち！',en:'You win!'},lose:{ja:'の勝ち…',en:' wins…'},pwin:{ja:'の勝ち！',en:' wins!'},draw:{ja:'引き分け',en:'Draw'},
+  pairs:{ja:'ペア',en:'pairs'},
   online:{ja:'オンライン',en:'Online'},local2p:{ja:'ローカル2P',en:'Local 2P'},
+  leave:{ja:'オンライン終了',en:'Leave Online'},
   waiting:{ja:'相手の番…',en:'Opponent\'s turn…'},
   opponent:{ja:'相手',en:'Opponent'},
+  rematch:{ja:'再戦',en:'Rematch'},waitHost:{ja:'ホストの再戦待ち',en:'Waiting for host'},
+  rematchHint:{ja:'ホストが「再戦」で次のゲームを開始します',en:'The host starts the next game with "Rematch"'},
+  newround:{ja:'新しいゲームが始まりました',en:'A new game has started'},
+  oppLeft:{ja:'相手が退出しました',en:'Your opponent left the room'},
+  over:{ja:'ゲーム終了',en:'Game over'},
   easy:{ja:'弱',en:'Easy'},normal:{ja:'普通',en:'Normal'},hard:{ja:'強',en:'Hard'},diff:{ja:'難易度',en:'Difficulty'},
 };
-let lang=localStorage.getItem('lang')||'ja';
+let lang=localStorage.getItem('lang')==='en'?'en':'ja';
 const t=k=>(L[k]&&L[k][lang])||k;
 const C=window.CARDS,$=id=>document.getElementById(id);
 let pairsN=8;
 let difficulty=localStorage.getItem('memory_diff')||'medium';
 if(difficulty==='normal')difficulty='medium'; // legacy value from old button bug
 let gameMode='solo',myIdx=0,onlineRole=null,roomId=null,onlineSeq=-1,sbar=null;
-let cards,flipped,matched,turn,scores,busy,cellEls=[],cpuMem={};
-let trackSent=false;
+let cards,flipped,matched,turn,scores,busy,cellEls=[],faceUp=[],cpuMem={};
+let trackSent=false,gameOver=false,round=0,oppGone=false;
+let gen=0;               // bumped on every new game; pending timers of an older game check it and bail
+let pushChain=Promise.resolve(); // online writes are serialized so they reach the server in order
 
 // In solo/local2P: myIdx=0 always (opponent is CPU or P2)
 // In online: myIdx=0 (host) or 1 (guest)
-function oppLabel(){return gameMode==='online'?t('opponent'):(gameMode==='local2p'?'P2':t('cpu'));}
-function isMyTurn(){return turn===myIdx&&!busy;}
+function nameOf(idx){
+  if(gameMode==='local2p')return 'P'+(idx+1);
+  if(idx===myIdx)return t('you');
+  return gameMode==='online'?t('opponent'):t('cpu');
+}
+function oppLabel(){return nameOf(1-myIdx);}
+function isMyTurn(){
+  if(gameOver||busy||oppGone)return false;
+  if(gameMode==='local2p')return true;   // pass-and-play: whoever's turn it is plays here
+  return turn===myIdx;
+}
 
-function computeInitState(){
+function computeInitState(r){
   const deck=C.shuffle(C.makeDeck()).slice(0,pairsN);
   const cs=[];deck.forEach(c=>{cs.push({...c});cs.push({...c});});C.shuffle(cs);
-  return{cards:cs,matched:new Array(cs.length).fill(false),scores:[0,0],turn:0,seq:0};
-}
-function applyState(st,rebuild){
-  cards=st.cards;matched=st.matched;scores=st.scores;turn=st.turn;flipped=[];busy=false;
-  if(rebuild)buildGrid();
-  renderStatus();
+  return{cards:cs,matched:new Array(cs.length).fill(false),scores:[0,0],turn:0,open:[],round:r||0,gameOver:false,seq:0};
 }
 function setup(){
+  gen++;
   myIdx=(gameMode==='online'&&onlineRole==='guest')?1:0;
-  const st=computeInitState();onlineSeq=st.seq;
-  applyState(st,true);
-  cpuMem={};$('winmsg').textContent='';trackSent=false;
-  if(gameMode==='solo'&&turn!==myIdx)setTimeout(cpuTurn,700);
+  const st=computeInitState(0);onlineSeq=st.seq;
+  cards=st.cards;matched=st.matched;scores=st.scores;turn=st.turn;flipped=[];busy=false;
+  gameOver=false;round=0;oppGone=false;cpuMem={};trackSent=false;
+  buildGrid();renderStatus();updateBtns();
 }
 
 function cols(){const n=cards.length;return n<=16?4:(n<=20?5:6);}
@@ -96,68 +113,92 @@ function cols(){const n=cards.length;return n<=16?4:(n<=20?5:6);}
 function buildGrid(){
   const g=$('grid');g.innerHTML='';
   g.style.gridTemplateColumns=`repeat(${cols()},var(--cw))`;
-  cellEls=[];
+  cellEls=[];faceUp=new Array(cards.length).fill(false);
   cards.forEach((c,i)=>{
-    const el=C.cardEl(c,false);el.classList.add('cell');
+    const el=C.cardEl(c,false);el.classList.add('cell');el.dataset.idx=i;
     el.onclick=()=>pick(i);g.appendChild(el);cellEls.push(el);
     C.dealIn(el,i*30);
   });
 }
 
 function renderStatus(){
-  $('title').textContent=t('title');$('backbtn').textContent=t('back');
-  $('newbtn').textContent=t('newgame');$('sizebtn').textContent=`${pairsN} ${t('pairs')}`;
-  const myScore=scores[myIdx],oppScore=scores[1-myIdx];
-  $('sc-you').textContent=`${t('you')}: ${myScore}`;
-  $('sc-opp').textContent=`${oppLabel()}: ${oppScore}`;
-  $('sc-you').classList.toggle('act',turn===myIdx);
-  $('sc-opp').classList.toggle('act',turn!==myIdx);
+  document.title=t('title');
+  $('title').textContent=t('title');
+  // Left badge is always "me" (P1 in local 2P), right badge the other side.
+  const left=gameMode==='online'?myIdx:0,right=1-left;
+  $('sc-you').textContent=`${nameOf(left)}: ${scores[left]}`;
+  $('sc-opp').textContent=`${nameOf(right)}: ${scores[right]}`;
+  $('sc-you').classList.toggle('act',!gameOver&&turn===left);
+  $('sc-opp').classList.toggle('act',!gameOver&&turn===right);
   let turnTxt;
-  if(turn===myIdx)turnTxt=t('yourturn');
+  if(oppGone)turnTxt=t('oppLeft');
+  else if(gameOver)turnTxt=gameMode==='online'?(onlineRole==='host'?t('over'):t('rematchHint')):t('over');
+  else if(gameMode==='local2p')turnTxt=nameOf(turn)+t('turnOf');
+  else if(turn===myIdx)turnTxt=t('yourturn');
   else if(gameMode==='online')turnTxt=t('waiting');
   else turnTxt=oppLabel()+t('oppturn');
   $('turn').textContent=turnTxt;
   cellEls.forEach((el,i)=>{
     if(matched[i])el.classList.add('matched');
-    el.style.cursor=(isMyTurn()&&!flipped.includes(i)&&!matched[i])?'pointer':'default';
+    el.style.cursor=(isMyTurn()&&flipped.length<2&&!flipped.includes(i)&&!matched[i])?'pointer':'default';
   });
+  renderWin();
+}
+function renderWin(){
+  const m=$('winmsg');
+  if(!gameOver){m.textContent='';m.className='win-msg';return;}
+  const myS=scores[myIdx],oppS=scores[1-myIdx];
+  if(myS===oppS){m.textContent=t('draw');m.className='win-msg d';}
+  else if(gameMode==='local2p'){m.textContent=nameOf(myS>oppS?0:1)+t('pwin');m.className='win-msg w';}
+  else if(myS>oppS){m.textContent=t('win');m.className='win-msg w';}
+  else{m.textContent=oppLabel()+t('lose');m.className='win-msg l';}
 }
 
 function pick(i){
-  if(!isMyTurn()||flipped.includes(i)||matched[i])return;
-  flipOpen(i,()=>{if(flipped.length===2)resolveFlip();});
+  if(!isMyTurn()||flipped.length>=2||flipped.includes(i)||matched[i])return;
+  const g=gen,second=flipped.length===1;
+  // Only the SECOND card's flip resolves the pair (resolving from both callbacks double-scored).
+  flipOpen(i,()=>{if(g===gen&&second)resolveFlip();});
+  if(gameMode==='online')pushOnline();
+  renderStatus();
 }
 function flipOpen(i,cb){
-  flipped.push(i);remember(i);SND.sfx.flip&&SND.sfx.flip();
+  flipped.push(i);faceUp[i]=true;remember(i);SND.sfx.flip&&SND.sfx.flip();
   C.flipCard(cellEls[i],cards[i],cb);
 }
 
 function resolveFlip(){
-  busy=true;
+  busy=true;renderStatus();
+  const g=gen;
   const[a,b]=flipped;
   if(cards[a].id===cards[b].id){
     setTimeout(()=>{
+      if(g!==gen)return;
       matched[a]=matched[b]=true;scores[turn]++;flipped=[];busy=false;
       cellEls[a].classList.add('matched');cellEls[b].classList.add('matched');
       SND.sfx.pointWin&&SND.sfx.pointWin();
-      if(matched.every(x=>x)){endGame();return;}
-      if(gameMode==='online'){pushOnline();}
-      else{renderStatus();if(turn===1-myIdx&&gameMode==='solo')setTimeout(cpuTurn,600);}
+      if(matched.every(x=>x)){endGame(false);return;}
+      if(gameMode==='online')pushOnline();
+      renderStatus();
+      if(gameMode==='solo'&&turn!==myIdx)setTimeout(()=>cpuTurn(g),600);
     },550);
   }else{
     setTimeout(()=>{
+      if(g!==gen)return;
       flipped=[];busy=false;
       SND.sfx.discard&&SND.sfx.discard();
-      C.flipBack(cellEls[a]);C.flipBack(cellEls[b]);
+      C.flipBack(cellEls[a]);C.flipBack(cellEls[b]);faceUp[a]=faceUp[b]=false;
       turn=1-turn;
-      if(gameMode==='online'){pushOnline();}
-      else{renderStatus();if(turn!==myIdx)setTimeout(cpuTurn,700);}
+      if(gameMode==='online')pushOnline();
+      renderStatus();
+      if(gameMode==='solo'&&turn!==myIdx)setTimeout(()=>cpuTurn(g),700);
+      if(gameMode==='local2p'&&window.GAMEKIT)GAMEKIT.toast(nameOf(turn)+t('turnOf'),1200);
     },900);
   }
 }
 function remember(i){const id=cards[i].id;cpuMem[id]=cpuMem[id]||[];if(!cpuMem[id].includes(i))cpuMem[id].push(i);}
-function cpuTurn(){
-  if(matched.every(x=>x))return;
+function cpuTurn(g){
+  if(g!==gen||gameOver||matched.every(x=>x))return;
   if(gameMode!=='solo')return; // only for CPU in solo mode
   busy=true;renderStatus();
   let known=null;
@@ -176,74 +217,152 @@ function cpuTurn(){
     if(memMatch.length&&Math.random()<memProb)b=memMatch[0];
     else{const rest=avail.filter(i=>i!==a);b=rest[Math.floor(Math.random()*rest.length)];}
   }
-  flipOpen(a,()=>{setTimeout(()=>{flipOpen(b,()=>{setTimeout(resolveFlip,400);});},700);});
+  flipOpen(a,()=>{setTimeout(()=>{if(g!==gen)return;flipOpen(b,()=>{setTimeout(()=>{if(g===gen)resolveFlip();},400);});},700);});
 }
-function endGame(){
+// fromRemote: the final state arrived by poll (the opponent made the last match) -> do not push again.
+function endGame(fromRemote){
+  if(gameOver)return;
+  gameOver=true;busy=false;flipped=[];
   SND.stopBGM&&SND.stopBGM();
-  if(gameMode==='online'){NETPLAY.stopPoll();if(sbar)sbar.remove();}
-  const m=$('winmsg');
   const myS=scores[myIdx],oppS=scores[1-myIdx];
   if(!trackSent&&gameMode!=='local2p'&&window.TRACK&&TRACK.result){
     trackSent=true;
     TRACK.result(myS>oppS?'win':myS<oppS?'loss':'draw');
   }
-  if(myS>oppS){m.textContent=t('win');m.className='win-msg w';SND.sfx.win&&SND.sfx.win();}
-  else if(myS<oppS){m.textContent=oppLabel()+t('lose');m.className='win-msg l';SND.sfx.lose&&SND.sfx.lose();}
-  else{m.textContent=t('draw');m.className='win-msg d';SND.sfx.point&&SND.sfx.point();}
-  if(gameMode==='online')pushOnline();
+  if(myS===oppS){SND.sfx.point&&SND.sfx.point();}
+  else if(gameMode==='local2p'||myS>oppS){SND.sfx.win&&SND.sfx.win();}
+  else{SND.sfx.lose&&SND.sfx.lose();}
+  if(gameMode==='online'&&!fromRemote)pushOnline();
+  renderStatus();updateBtns();
 }
 
-// Online
-function getState(){return{cards,matched,scores,turn,seq:++onlineSeq};}
-async function pushOnline(){
-  try{await NETPLAY.pushState(roomId,getState());}catch(e){console.error(e);}
-  // After push: if now it's my turn keep controls enabled; otherwise wait
-  if(!matched.every(x=>x)){renderStatus();}
+// ── Online ────────────────────────────────────────────────────────────────
+// Whoever holds the turn writes the room state (only one writer at a time): each card flip
+// (open=[...]) and each resolution. The other side mirrors it. The host starts rematches by
+// pushing a fresh deal with round+1; the guest follows when it sees a new round.
+function getState(){return{cards,matched,scores,turn,open:flipped.slice(),round,gameOver,seq:++onlineSeq};}
+function pushRaw(st){
+  const id=roomId;
+  pushChain=pushChain.then(()=>NETPLAY.pushState(id,st)).catch(e=>console.warn('memory push',e));
+  return pushChain;
+}
+function pushOnline(){return pushRaw(getState());}
+
+// Mirror the face-up/face-down picture of the room state on our own grid.
+function syncView(open){
+  cellEls.forEach((el,i)=>{
+    const want=matched[i]||open.includes(i);
+    if(want&&!faceUp[i]){
+      faceUp[i]=true;
+      C.flipCard(el,cards[i],()=>{if(matched[i])el.classList.add('matched');});
+    }else if(!want&&faceUp[i]){
+      faceUp[i]=false;C.flipBack(el);
+    }else if(matched[i]&&!el.classList.contains('matched')&&faceUp[i]){
+      setTimeout(()=>el.classList.add('matched'),350);
+    }
+  });
+}
+function loadOnlineState(st){
+  gen++;
+  onlineSeq=st.seq;round=st.round||0;
+  cards=st.cards;matched=st.matched.slice();scores=st.scores.slice();turn=st.turn;
+  flipped=[];busy=false;gameOver=!!st.gameOver;cpuMem={};trackSent=false;oppGone=false;
+  buildGrid();
+  cellEls.forEach((el,i)=>{if(matched[i]){faceUp[i]=true;el.classList.add('matched');}});
+  syncView(st.open||[]);
+  renderStatus();updateBtns();
 }
 function onPoll(room){
-  if(!room.state||room.state.seq<=onlineSeq)return;
-  const st=room.state;onlineSeq=st.seq;
-  matched=st.matched;scores=st.scores;turn=st.turn;flipped=[];busy=false;
-  // Sync matched cells
-  cellEls.forEach((el,i)=>{if(matched[i]&&!el.classList.contains('matched')){el.classList.add('matched');}});
-  // Flip open any cards that were just revealed by opponent (flipped but not matched)
-  // We can't animate the opponent's picks since we don't have the flip history,
-  // but matched cards auto-fade. For mismatches we just flip back already-back cards.
-  if(matched.every(x=>x)){endGame();return;}
+  const st=room.state;
+  if(!st||typeof st.seq!=='number'||st.seq<=onlineSeq)return;
+  onlineSeq=st.seq;
+  if(st.left!=null&&st.left!==myIdx){
+    oppGone=true;NETPLAY.stopPoll();
+    if(window.GAMEKIT)GAMEKIT.toast(t('oppLeft'));
+    renderStatus();updateBtns();return;
+  }
+  if((st.round||0)!==round){
+    loadOnlineState(st);SND.startBGM&&SND.startBGM('game');
+    if(window.GAMEKIT)GAMEKIT.toast(t('newround'));
+    return;
+  }
+  if(gameOver)return;
+  matched=st.matched.slice();scores=st.scores.slice();turn=st.turn;flipped=[];busy=false;
+  syncView(st.open||[]);
+  if(st.gameOver||matched.every(x=>x)){endGame(true);return;}
   renderStatus();
 }
-
-function initUI(){
-  const area=document.querySelector('.controls');
-  const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;margin-top:10px;';
-  const l2btn=document.createElement('button');
-  l2btn.style.cssText='background:#7c3aed;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:.82rem;cursor:pointer;font-weight:bold;';
-  const onbtn=document.createElement('button');
-  onbtn.style.cssText='background:#10b981;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:.82rem;cursor:pointer;font-weight:bold;';
-  function updateBtns(){
-    l2btn.textContent=t('local2p');onbtn.textContent=t('online');
-    l2btn.style.opacity=gameMode==='local2p'?'1':'.55';
-    onbtn.style.opacity=gameMode==='online'?'1':'.55';
-  }
-  l2btn.onclick=()=>{
-    if(gameMode==='online'){NETPLAY.stopPoll();if(sbar){sbar.remove();sbar=null;}onlineRole=null;roomId=null;}
-    gameMode=gameMode==='local2p'?'solo':'local2p';myIdx=0;setup();updateBtns();
-  };
-  onbtn.onclick=()=>{
-    NETPLAY.showLobby({
-      game:'memory',lang,initState:()=>computeInitState(),
-      onHost:(id,room)=>{roomId=id;onlineRole='host';myIdx=0;gameMode='online';const st=room.state;onlineSeq=st.seq;cards=st.cards;matched=st.matched;scores=st.scores;turn=st.turn;flipped=[];busy=false;cpuMem={};if(sbar)sbar.remove();sbar=NETPLAY.statusBar(lang);sbar.online('host');$('winmsg').textContent='';trackSent=false;buildGrid();renderStatus();NETPLAY.startPoll(roomId,1500,onPoll);updateBtns();},
-      onJoin:(room,tok)=>{roomId=room.id;onlineRole='guest';myIdx=1;gameMode='online';const st=room.state;onlineSeq=st.seq;cards=st.cards;matched=st.matched;scores=st.scores;turn=st.turn;flipped=[];busy=false;cpuMem={};if(sbar)sbar.remove();sbar=NETPLAY.statusBar(lang);sbar.online('guest');$('winmsg').textContent='';trackSent=false;buildGrid();renderStatus();NETPLAY.startPoll(roomId,1500,onPoll);updateBtns();},
-      onCancel:()=>{}
-    });
-  };
-  row.appendChild(l2btn);row.appendChild(onbtn);
-  area.parentNode.insertBefore(row,area.nextSibling);
-  updateBtns();
+function startOnline(role,id,room){
+  roomId=id;onlineRole=role;myIdx=role==='guest'?1:0;gameMode='online';
+  pushChain=Promise.resolve();
+  if(sbar)sbar.remove();
+  sbar=NETPLAY.statusBar(lang);sbar.online(role);
+  loadOnlineState(room.state);
+  SND.startBGM&&SND.startBGM('game');
+  NETPLAY.startPoll(roomId,1200,onPoll);
+}
+function leaveOnline(){
+  if(gameMode!=='online')return;
+  NETPLAY.stopPoll();
+  if(oppGone)NETPLAY.deleteRoom(roomId);                     // both gone -> clean up the room
+  else pushRaw(Object.assign(getState(),{left:myIdx,ended:true}));
+  if(sbar){sbar.remove();sbar=null;}
+  gameMode='solo';onlineRole=null;roomId=null;
+}
+function rematch(){
+  if(gameMode!=='online'||onlineRole!=='host'||!gameOver||oppGone)return;
+  const st=computeInitState(round+1);st.seq=onlineSeq+1;
+  loadOnlineState(st);pushRaw(st);
+  SND.startBGM&&SND.startBGM('game');
 }
 
+// ── Controls ──────────────────────────────────────────────────────────────
+const l2btn=document.createElement('button'),onbtn=document.createElement('button');
+l2btn.id='l2btn';onbtn.id='onbtn';
+l2btn.style.cssText='background:#7c3aed;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:.82rem;cursor:pointer;font-weight:bold;';
+onbtn.style.cssText='background:#10b981;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:.82rem;cursor:pointer;font-weight:bold;';
+$('modes').appendChild(l2btn);$('modes').appendChild(onbtn);
+const DIFFS=[['easy','easy'],['medium','normal'],['hard','hard']]; // [value, label key]
+const diffLbl=document.createElement('span');diffLbl.style.cssText='font-size:.78rem;color:#aaa;margin-right:4px;';
+$('diffrow').appendChild(diffLbl);
+const diffBtns=DIFFS.map(([d])=>{
+  const b=document.createElement('button');b.dataset.diff=d;
+  b.style.cssText='font-size:.75rem;font-weight:bold;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;color:#fff;';
+  b.onclick=()=>{difficulty=d;localStorage.setItem('memory_diff',d);updateBtns();};
+  $('diffrow').appendChild(b);return b;
+});
+function updateBtns(){
+  const on=gameMode==='online';
+  l2btn.textContent=t('local2p');onbtn.textContent=on?t('leave'):t('online');
+  l2btn.style.opacity=gameMode==='local2p'?'1':'.55';
+  onbtn.style.opacity=on?'1':'.55';
+  const nb=$('newbtn');
+  if(on){
+    nb.textContent=onlineRole==='host'?t('rematch'):t('waitHost');
+    nb.disabled=onlineRole!=='host'||!gameOver||oppGone;
+  }else{nb.textContent=t('newgame');nb.disabled=false;}
+  $('sizebtn').textContent=`${on&&cards?cards.length/2:pairsN} ${t('pairs')}`;
+  $('sizebtn').disabled=on;
+  diffLbl.textContent=t('diff')+':';
+  diffBtns.forEach((b,i)=>{b.textContent=t(DIFFS[i][1]);b.style.background=DIFFS[i][0]===difficulty?'#7c3aed':'#374151';});
+  $('diffrow').style.display=gameMode==='solo'?'flex':'none';
+}
+l2btn.onclick=()=>{
+  leaveOnline();
+  gameMode=gameMode==='local2p'?'solo':'local2p';myIdx=0;setup();
+  SND.startBGM&&SND.startBGM('game');
+};
+onbtn.onclick=()=>{
+  if(gameMode==='online'){leaveOnline();setup();return;}
+  NETPLAY.showLobby({
+    game:'memory',lang,initState:()=>computeInitState(0),
+    onHost:(id,room)=>startOnline('host',id,room),
+    onJoin:(room,tok)=>startOnline('guest',room.id,room),
+    onCancel:()=>{}
+  });
+};
 $('newbtn').onclick=()=>{
-  if(gameMode==='online'){NETPLAY.stopPoll();if(sbar){sbar.remove();sbar=null;}gameMode='solo';onlineRole=null;roomId=null;}
+  if(gameMode==='online'){rematch();return;}
   SND.startBGM&&SND.startBGM('game');setup();
 };
 $('sizebtn').onclick=()=>{
@@ -251,26 +370,30 @@ $('sizebtn').onclick=()=>{
   pairsN=pairsN===8?12:(pairsN===12?18:8);setup();
 };
 
-setup();initUI();
-// Difficulty selector row appended to controls div
-(()=>{
-  const diffRow=document.createElement('div');
-  diffRow.style.cssText='margin-top:8px;display:flex;gap:6px;align-items:center;justify-content:center;';
-  const diffLbl=document.createElement('span');diffLbl.style.cssText='font-size:.78rem;color:#aaa;margin-right:4px;';diffLbl.textContent=t('diff')+':';
-  diffRow.appendChild(diffLbl);
-  const DIFFS=[['easy','easy'],['medium','normal'],['hard','hard']]; // [value, label key]
-  DIFFS.forEach(([d,lab])=>{
-    const b=document.createElement('button');
-    b.style.cssText=`font-size:.75rem;font-weight:bold;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;color:#fff;background:${d===difficulty?'#7c3aed':'#374151'};`;
-    b.textContent=t(lab);
-    b.onclick=()=>{
-      difficulty=d;localStorage.setItem('memory_diff',d);
-      diffRow.querySelectorAll('button').forEach((x,i)=>{x.style.background=DIFFS[i][0]===difficulty?'#7c3aed':'#374151';});
-    };
-    diffRow.appendChild(b);
+function relabelAll(){
+  renderStatus();updateBtns();
+  if(sbar&&onlineRole){sbar.remove();sbar=NETPLAY.statusBar(lang);sbar.online(onlineRole);}
+}
+if(window.GAMEKIT){
+  GAMEKIT.langButton(l=>{lang=l;relabelAll();});
+  GAMEKIT.help({
+    ja:'<h3>遊び方</h3><p>裏向きのカードを2枚めくり、同じカード（同じマークと数字）ならペア成立で1点、もう一度めくれます。違えば裏に戻して相手の番です。</p>'+
+       '<p>全てのペアが取られたら終了。ペアの多い方の勝ちです。</p>'+
+       '<ul><li><b>ペア数</b>: 8 / 12 / 18 を切替（オンライン中は不可）</li>'+
+       '<li><b>難易度</b>（CPU戦）: 弱はランダム、普通・強はめくられたカードを覚えます</li>'+
+       '<li><b>ローカル2P</b>: 1台で交互にプレイ</li>'+
+       '<li><b>オンライン</b>: ルームを作ってコードを共有。相手のめくりも表示されます。終了後はホストが「再戦」で次のゲームを開始</li></ul>',
+    en:'<h3>How to play</h3><p>Turn over two face-down cards. If they are identical (same suit and rank) you score a pair and go again. Otherwise they flip back and the turn passes.</p>'+
+       '<p>When every pair has been taken, the player with more pairs wins.</p>'+
+       '<ul><li><b>Pairs</b>: switch between 8 / 12 / 18 (not while online)</li>'+
+       '<li><b>Difficulty</b> (vs CPU): Easy guesses at random; Normal and Hard remember revealed cards</li>'+
+       '<li><b>Local 2P</b>: two players take turns on one device</li>'+
+       '<li><b>Online</b>: create a room and share the code. You see your opponent\'s flips live. After a game the host starts the next one with "Rematch"</li></ul>'
   });
-  document.querySelector('.controls').insertAdjacentElement('afterend',diffRow);
-})();
+  GAMEKIT.rating('memory',{mount:'#rating-slot'});
+}
+
+setup();
 if(typeof SND!=='undefined'){SND.createBtn(document.body);SND.startBGM('game');}
 </script>
 <script src="../../nav.js"></script>

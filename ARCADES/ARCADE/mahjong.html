@@ -7,11 +7,11 @@
 <title>麻雀 | ARCADE</title>
 <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
+<script src="../../netplay.js"></script>
+<script src="../../gamekit.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:#0d0d1a;min-height:100vh;font-family:'Courier New',monospace;color:#eee;display:flex;flex-direction:column;align-items:center;padding-top:52px}
-#lang-btn{position:fixed;top:14px;left:14px;background:#1e1e2e;border:1px solid #444;border-radius:6px;color:#888;font-family:'Courier New',monospace;font-size:.72rem;padding:5px 10px;cursor:pointer;z-index:10}
-#back-btn{position:fixed;top:14px;right:14px;background:#1e1e2e;border:1px solid #444;border-radius:6px;color:#888;font-family:'Courier New',monospace;font-size:.72rem;padding:5px 10px;cursor:pointer;z-index:10;text-decoration:none}
 h1{font-size:1.5rem;letter-spacing:8px;color:#cc3300;text-shadow:0 0 24px rgba(200,50,0,.5);margin:6px 0 4px}
 
 /* ── Mode select ── */
@@ -117,10 +117,65 @@ h1{font-size:1.5rem;letter-spacing:8px;color:#cc3300;text-shadow:0 0 24px rgba(2
 #btn-menu{background:transparent;border:1px solid #333!important;color:#555}
 #msg{text-align:center;font-size:.82rem;letter-spacing:2px;color:#ffd700;min-height:34px;padding:6px 10px}
 #ron-timer{font-size:.7rem;color:#ff5566;min-height:16px;text-align:center}
+body{padding-bottom:24px}
+.setup-note{font-size:.65rem;color:#555;letter-spacing:1px;text-align:center;max-width:340px;line-height:1.8}
+/* ── CPU difficulty ── */
+.diff-slot{display:flex;flex-direction:column;align-items:center;gap:6px}
+.diff-lbl{font-size:.6rem;letter-spacing:3px;color:#555}
+.diff-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.diff-btn{min-width:84px;padding:8px 12px;border-radius:8px;border:1px solid #333;background:#13131f;color:#777;font-family:'Courier New',monospace;font-size:.75rem;letter-spacing:2px;cursor:pointer}
+.diff-btn:hover{border-color:#00d4aa;color:#00d4aa}
+.diff-btn.sel{border-color:#00d4aa;color:#00d4aa;background:#06221d;font-weight:bold}
+.diff-desc{font-size:.58rem;color:#555;letter-spacing:1px;text-align:center;max-width:320px;min-height:14px}
+/* ── extra game UI ── */
+#topbar{flex-wrap:wrap;justify-content:center}
+#pot-span{color:#ff8899}
+#level-span{color:#777}
+.sc-l .dmk{color:#ffd700;margin-left:3px}
+.sc-l .rmk{color:#ff5566;margin-left:3px}
+.ai-lbl .rmk,#player-lbl .rmk{color:#ff5566;margin-left:4px}
+.ai-lbl .dmk,#player-lbl .dmk{color:#ffd700;margin-left:4px}
+.tw.rch canvas{box-shadow:0 0 0 2px #ff5566}
+.tw.dim{opacity:.35}
+#btn-riichi{background:linear-gradient(135deg,#ff6688,#cc2255);color:#fff;font-weight:bold}
+#btn-riichi.on{background:#2a0f1a;border:1px solid #ff6688;color:#ff99aa}
+#btn-next{background:linear-gradient(135deg,#00d4aa,#0088cc);color:#000;font-weight:bold}
+#btn-ng{background:linear-gradient(135deg,#ffcc00,#ff8800);color:#000;font-weight:bold}
+#result{display:none;flex-direction:column;align-items:center;gap:6px;background:#13131f;border:1px solid #2a2a3a;border-radius:8px;padding:10px 14px;font-size:.72rem;color:#ccc;max-width:440px;width:100%;margin-bottom:6px}
+#result.show{display:flex}
+#result .rs-hand{display:flex;gap:2px;flex-wrap:wrap;justify-content:center}
+#result .rs-yaku{display:flex;flex-direction:column;gap:2px;width:100%}
+#result .rs-line{display:flex;justify-content:space-between;gap:10px;letter-spacing:1px}
+#result .rs-total{color:#ffd700;font-weight:bold;letter-spacing:2px;text-align:center}
+#result .rs-delta{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#result .pos{color:#00d4aa}#result .neg{color:#ff5566}
+#result .rs-rank{display:flex;justify-content:space-between;gap:14px;width:100%;max-width:300px}
+#result .rs-rank.me{color:#00d4aa;font-weight:bold}
+.lobby-code-val{cursor:pointer}
+.reveal-row{display:flex;gap:1px;flex-wrap:wrap;justify-content:center;max-width:340px}
+.reveal-col{display:flex;flex-direction:column;gap:1px;align-items:center}
+#rating-slot{width:100%;max-width:520px;padding:16px 12px 100px}
+@media (max-width:600px){
+  h1{font-size:1.2rem;letter-spacing:6px}
+  .mode-btn{width:140px;height:110px}
+  #player-hand{gap:2px}
+  #table{padding:0 4px 12px}
+  #mid-row{gap:4px}
+  #cpanel{min-width:120px}
+  .cdtiles{width:66px}
+  .abtn{padding:9px 14px}
+  .online-sep{padding-top:0}
+  /* keep the player's hand clear of the fixed bottom-right buttons: stack side hands tightly */
+  .hcol{gap:0}
+  .hcol>.tw+.tw{margin-top:-11px}
+  .reveal-col>.tw+.tw{margin-top:-7px}
+  .dcol{max-height:120px}
+  h1{margin:2px 0}
+  #scores{gap:8px}
+}
 </style>
 </head>
 <body>
-<button id="lang-btn">EN</button>
 <a href="arcade.html" id="back-btn">← ARCADE</a>
 <h1 id="mj-h1">麻雀</h1>
 
@@ -131,7 +186,7 @@ h1{font-size:1.5rem;letter-spacing:8px;color:#cc3300;text-shadow:0 0 24px rgba(2
     <button class="mode-btn" id="btn-mode-solo">
       <span class="mode-icon">🎯</span>
       <span class="mode-title">1人プレイ</span>
-      <span class="mode-desc">vs AI</span>
+      <span class="mode-desc">vs CPU</span>
     </button>
     <button class="mode-btn" id="btn-mode-online">
       <span class="mode-icon">👥</span>
@@ -141,7 +196,7 @@ h1{font-size:1.5rem;letter-spacing:8px;color:#cc3300;text-shadow:0 0 24px rgba(2
   </div>
 </div>
 
-<!-- Solo player count -->
+<!-- Solo setup -->
 <div id="screen-solo">
   <h2>プレイ人数を選択</h2>
   <div class="np-row">
@@ -149,7 +204,8 @@ h1{font-size:1.5rem;letter-spacing:8px;color:#cc3300;text-shadow:0 0 24px rgba(2
     <button class="np-btn" data-n="3">3<span>人打ち</span></button>
     <button class="np-btn" data-n="4">4<span>人打ち</span></button>
   </div>
-  <div class="setup-note" style="font-size:.65rem;color:#333;letter-spacing:1px;text-align:center;max-width:340px;line-height:1.8">あなた + AI 対戦</div>
+  <div class="diff-slot"></div>
+  <div class="setup-note" id="solo-note">あなた + CPU 対戦</div>
   <button class="back-link" id="back-solo">← 戻る</button>
 </div>
 
@@ -164,14 +220,16 @@ h1{font-size:1.5rem;letter-spacing:8px;color:#cc3300;text-shadow:0 0 24px rgba(2
         <button class="np-btn" data-online-n="3">3<span>人打ち</span></button>
         <button class="np-btn" data-online-n="4">4<span>人打ち</span></button>
       </div>
+      <div class="setup-note" id="online-note">あなた + フレンド1人 + CPU</div>
     </div>
     <div class="online-sep">または</div>
     <div class="online-card">
       <div class="online-card-title">ルームに参加</div>
-      <input type="text" id="room-code-input" placeholder="XXXXXX" maxlength="6">
+      <input type="text" id="room-code-input" placeholder="XXXXXX" maxlength="6" autocomplete="off" spellcheck="false">
       <button id="btn-join-room">参加する</button>
     </div>
   </div>
+  <div class="diff-slot"></div>
   <div id="online-err"></div>
   <button class="back-link" id="back-online">← 戻る</button>
 </div>
@@ -184,10 +242,6 @@ h1{font-size:1.5rem;letter-spacing:8px;color:#cc3300;text-shadow:0 0 24px rgba(2
     <div class="lobby-code-hint">フレンドにこのコードを教えてください</div>
   </div>
   <div id="lobby-seats"></div>
-  <div id="lobby-friends" style="display:none;width:100%">
-    <div id="lobby-friends-title">フレンドを招待</div>
-    <div id="lobby-friend-list"></div>
-  </div>
   <div id="lobby-msg"></div>
   <div class="lobby-btns">
     <button id="btn-start-game">ゲーム開始</button>
@@ -200,6 +254,8 @@ h1{font-size:1.5rem;letter-spacing:8px;color:#cc3300;text-shadow:0 0 24px rgba(2
   <div id="topbar">
     <span id="round-lbl"></span>
     <span id="wall-label-span">壁牌: <span id="wall-num">?</span></span>
+    <span id="pot-span"></span>
+    <span id="level-span"></span>
   </div>
   <div id="scores"></div>
   <div id="table">
@@ -231,11 +287,14 @@ h1{font-size:1.5rem;letter-spacing:8px;color:#cc3300;text-shadow:0 0 24px rgba(2
       <div id="action-bar">
         <button class="abtn" id="btn-tsumo">TSUMO ツモ</button>
         <button class="abtn" id="btn-ron">RON ロン</button>
+        <button class="abtn" id="btn-riichi">RIICHI 立直</button>
         <button class="abtn" id="btn-pass">PASS</button>
+        <button class="abtn" id="btn-next">次の局</button>
         <button class="abtn" id="btn-ng">NEW GAME</button>
         <button class="abtn" id="btn-menu">メニュー</button>
       </div>
       <div id="msg"></div>
+      <div id="result"></div>
       <div id="player-hand"></div>
       <div id="player-lbl">あなた (東)</div>
       <div id="player-dis"></div>
@@ -243,11 +302,9 @@ h1{font-size:1.5rem;letter-spacing:8px;color:#cc3300;text-shadow:0 0 24px rgba(2
   </div>
 </div>
 
-<script>
-const SUPABASE_URL=ARCADE_SB.url;
-const SUPABASE_KEY=ARCADE_SB.key;
-async function sb(path,opts={}){try{const r=await fetch(SUPABASE_URL+path,{headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Content-Type':'application/json','Prefer':'return=representation',...(opts.headers||{})},...opts});const t=await r.text();return t?JSON.parse(t):null;}catch{return null;}}
+<div id="rating-slot"></div>
 
+<script>
 // ── Canvas tile rendering ──────────────────────────────────────
 const DPR=Math.min(window.devicePixelRatio||1,2);
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.arcTo(x+w,y,x+w,y+r,r);ctx.lineTo(x+w,y+h-r);ctx.arcTo(x+w,y+h,x+w-r,y+h,r);ctx.lineTo(x+r,y+h);ctx.arcTo(x,y+h,x,y+h-r,r);ctx.lineTo(x,y+r);ctx.arcTo(x,y,x+r,y,r);ctx.closePath();}
@@ -262,38 +319,91 @@ function drawSou1(ctx,w,h){const cx=w/2,cy=h*.42,r=w*.28;const g=ctx.createRadia
 function drawSou(ctx,rank,w,h){if(rank===1){drawSou1(ctx,w,h);return;}const cfg=SOU_CFG[rank];const pad=h*.1,totalH=h-pad*2;const bw=w*(cfg.xs.length===1?.22:cfg.xs.length===2?.2:.18);cfg.xs.forEach((xf,ci)=>{const n=cfg.cols[ci];const gap=h*.025;const bh=(totalH-(n-1)*gap)/n;for(let i=0;i<n;i++)drawBamboo(ctx,xf*w-bw/2,pad+i*(bh+gap),bw,bh);});}
 function drawHonor(ctx,rank,w,h){const chars=['東','南','西','北','白','發','中'];const colors=['#111944','#111944','#111944','#111944','#666','#006600','#cc0000'];ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=colors[rank-1];ctx.font=`bold ${w*.65}px 'Hiragino Mincho ProN','Yu Mincho',serif`;ctx.fillText(chars[rank-1],w/2,h/2+1);if(rank===5){rr(ctx,w*.16,h*.2,w*.68,h*.6,2);ctx.strokeStyle='#888';ctx.lineWidth=1.2;ctx.stroke();}}
 function drawFace(ctx,tile,w,h){if(tile.s==='m')drawMan(ctx,tile.r,w,h);else if(tile.s==='p')drawPin(ctx,tile.r,w,h);else if(tile.s==='s')drawSou(ctx,tile.r,w,h);else drawHonor(ctx,tile.r,w,h);}
-function makeTileEl(tile,opts={}){const small=opts.small,xs=opts.xs;const W=xs?16:small?24:40,H=xs?22:small?34:56;const wrap=document.createElement('div');wrap.className='tw'+(opts.sel?' sel':'')+(opts.pick?' pick':'')+(opts.glow?' glow':'');const cv=document.createElement('canvas');cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';const ctx=cv.getContext('2d');ctx.scale(DPR,DPR);drawBg(ctx,W,H,opts.sel,opts.glow);drawFace(ctx,tile,W,H);wrap.appendChild(cv);if(opts.onClick)wrap.addEventListener('click',opts.onClick);return wrap;}
+// Tile element. opts.w overrides the width (height keeps the 40:56 ratio) so the hand fits on phones.
+function makeTileEl(tile,opts={}){const small=opts.small,xs=opts.xs;const W=opts.w||(xs?16:small?24:40),H=opts.w?Math.round(opts.w*1.4):(xs?22:small?34:56);const wrap=document.createElement('div');wrap.className='tw'+(opts.sel?' sel':'')+(opts.pick?' pick':'')+(opts.glow?' glow':'')+(opts.rch?' rch':'')+(opts.dim?' dim':'');const cv=document.createElement('canvas');cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';const ctx=cv.getContext('2d');ctx.scale(DPR,DPR);drawBg(ctx,W,H,opts.sel,opts.glow);drawFace(ctx,tile,W,H);wrap.appendChild(cv);if(opts.onClick){wrap.addEventListener('click',opts.onClick);wrap.setAttribute('role','button');}return wrap;}
 function makeBackEl(small,side){const W=side?16:small?22:38,H=side?22:small?32:54;const wrap=document.createElement('div');wrap.className='tw';const cv=document.createElement('canvas');cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';const ctx=cv.getContext('2d');ctx.scale(DPR,DPR);drawBack(ctx,W,H);wrap.appendChild(cv);return wrap;}
 
 // ── Tile logic ─────────────────────────────────────────────────
 const M='m',P='p',S='s',Z='z';
 const ZC=['東','南','西','北','白','發','中'];
+const ZC_EN=['East','South','West','North','White','Green','Red'];
 function tc(t){if(t.s===M)return['一','二','三','四','五','六','七','八','九'][t.r-1];if(t.s===P)return['①','②','③','④','⑤','⑥','⑦','⑧','⑨'][t.r-1];if(t.s===S)return t.r+'s';return ZC[t.r-1];}
 function same(a,b){return a.s===b.s&&a.r===b.r;}
 function sortH(arr){const o={m:0,p:1,s:2,z:3};return[...arr].sort((a,b)=>a.s!==b.s?o[a.s]-o[b.s]:a.r-b.r);}
 function mkDeck(){const d=[];for(const s of[M,P,S])for(let r=1;r<=9;r++)for(let i=0;i<4;i++)d.push({s,r});for(let r=1;r<=7;r++)for(let i=0;i<4;i++)d.push({s:Z,r});for(let i=d.length-1;i>0;i--){const j=0|Math.random()*(i+1);[d[i],d[j]]=[d[j],d[i]];}return d;}
 function canSets(tiles){if(!tiles.length)return true;const a=sortH(tiles),f=a[0],rest=a.slice(1);let i1=-1,i2=-1;for(let i=0;i<rest.length;i++){if(same(rest[i],f)){if(i1<0)i1=i;else{i2=i;break;}}}if(i1>=0&&i2>=0){if(canSets(rest.filter((_,i)=>i!==i1&&i!==i2)))return true;}if(f.s!==Z&&f.r<=7){const t2={s:f.s,r:f.r+1},t3={s:f.s,r:f.r+2};const j2=rest.findIndex(t=>same(t,t2));if(j2>=0){const r1=rest.filter((_,i)=>i!==j2);const j3=r1.findIndex(t=>same(t,t3));if(j3>=0&&canSets(r1.filter((_,i)=>i!==j3)))return true;}}return false;}
-function isWin(tiles){if(tiles.length!==14)return false;const a=sortH(tiles);let ok7=true;for(let i=0;i<14;i+=2)if(!same(a[i],a[i+1])){ok7=false;break;}if(ok7)return true;const tried=new Set();for(let i=0;i<a.length-1;i++){const k=a[i].s+a[i].r;if(tried.has(k))continue;tried.add(k);let j=-1;for(let x=i+1;x<a.length;x++)if(same(a[x],a[i])){j=x;break;}if(j<0)continue;if(canSets(a.filter((_,idx)=>idx!==i&&idx!==j)))return true;}return false;}
-function getWaits(h13){const waits=[],tried=new Set();for(const s of[M,P,S])for(let r=1;r<=9;r++){const k=s+r;if(!tried.has(k)){tried.add(k);if(isWin([...h13,{s,r}]))waits.push({s,r});}}for(let r=1;r<=7;r++){const k=Z+r;if(!tried.has(k)){tried.add(k);if(isWin([...h13,{s:Z,r}]))waits.push({s:Z,r});}}return waits;}
+// Seven distinct pairs (four of a kind does not count as two pairs).
+function isChiitoi(tiles){if(tiles.length!==14)return false;const a=sortH(tiles);for(let i=0;i<14;i+=2){if(!same(a[i],a[i+1]))return false;if(i>0&&same(a[i],a[i-1]))return false;}return true;}
+function isWinNormal(tiles){if(tiles.length!==14)return false;const a=sortH(tiles);const tried=new Set();for(let i=0;i<a.length-1;i++){const k=a[i].s+a[i].r;if(tried.has(k))continue;tried.add(k);let j=-1;for(let x=i+1;x<a.length;x++)if(same(a[x],a[i])){j=x;break;}if(j<0)continue;if(canSets(a.filter((_,idx)=>idx!==i&&idx!==j)))return true;}return false;}
+function isWin(tiles){return isWinNormal(tiles)||isChiitoi(tiles);}
+// Waits of a 13-tile hand. A tile we already hold all four of can never arrive, so it is not a wait.
+function getWaits(h13){const waits=[];const c=cnt(h13);for(let k=0;k<34;k++){if(c[k]>=4)continue;const t=tileOf(k);if(isWin([...h13,t]))waits.push(t);}return waits;}
 function tScore(t,hand){let sc=0;const oth=hand.filter(x=>x!==t);if(oth.some(x=>same(x,t)))sc+=4;if(t.s!==Z)for(let d=-2;d<=2;d++){if(!d)continue;const r=t.r+d;if(r>=1&&r<=9&&oth.some(x=>x.s===t.s&&x.r===r))sc+=2;}return sc;}
-function bestDiscard(h14){let min=Infinity,best=null;for(const t of h14){const sc=tScore(t,h14.filter(x=>x!==t));if(sc<min){min=sc;best=t;}}return best;}
+
+// 34-kind index helpers + shanten (regular hand and seven pairs; -1 = complete, 0 = tenpai).
+function ti(t){return (t.s===M?0:t.s===P?9:t.s===S?18:27)+t.r-1;}
+function tileOf(k){return k<27?{s:[M,P,S][0|k/9],r:k%9+1}:{s:Z,r:k-26};}
+function cnt(tiles){const c=new Array(34).fill(0);for(const t of tiles)c[ti(t)]++;return c;}
+function shantenNormal(c){
+  let best=8;
+  function dfs(i,m,t,p){
+    while(i<34&&!c[i])i++;
+    if(i>=34){const s=8-2*m-Math.min(t,4-m)-p;if(s<best)best=s;return;}
+    if(m+t>=4){ // no room for more blocks: only complete sets can still help
+      const s=8-2*m-Math.min(t,4-m)-p;
+      if(c[i]>=3){c[i]-=3;dfs(i,m+1,t,p);c[i]+=3;}
+      if(i<27&&i%9<=6&&c[i+1]&&c[i+2]){c[i]--;c[i+1]--;c[i+2]--;dfs(i,m+1,t,p);c[i]++;c[i+1]++;c[i+2]++;}
+      if(s<best)best=s;
+      const k=c[i];c[i]=0;dfs(i+1,m,t,p);c[i]=k;return;
+    }
+    if(c[i]>=3){c[i]-=3;dfs(i,m+1,t,p);c[i]+=3;}
+    if(i<27&&i%9<=6&&c[i+1]&&c[i+2]){c[i]--;c[i+1]--;c[i+2]--;dfs(i,m+1,t,p);c[i]++;c[i+1]++;c[i+2]++;}
+    if(c[i]>=2){c[i]-=2;dfs(i,m,t+1,p);c[i]+=2;}
+    if(i<27&&i%9<=7&&c[i+1]){c[i]--;c[i+1]--;dfs(i,m,t+1,p);c[i]++;c[i+1]++;}
+    if(i<27&&i%9<=6&&c[i+2]){c[i]--;c[i+2]--;dfs(i,m,t+1,p);c[i]++;c[i+2]++;}
+    const k=c[i];c[i]=0;dfs(i+1,m,t,p);c[i]=k;
+  }
+  dfs(0,0,0,0);
+  for(let i=0;i<34;i++)if(c[i]>=2){c[i]-=2;dfs(0,0,0,1);c[i]+=2;}
+  return best;
+}
+function shanten(tiles){
+  const c=cnt(tiles);let pairs=0,kinds=0;
+  for(let i=0;i<34;i++){if(c[i])kinds++;if(c[i]>=2)pairs++;}
+  const s7=6-pairs+Math.max(0,7-kinds);
+  return Math.min(shantenNormal(c),s7);
+}
 
 // ── Turn/seat helpers ──────────────────────────────────────────
 function turnOrder(n){if(n===2)return[0,2];if(n===3)return[0,1,2];return[0,1,2,3];}
 function nextInOrder(curP,n){const o=turnOrder(n);return o[(o.indexOf(curP)+1)%o.length];}
 
+// ── Settings ───────────────────────────────────────────────────
+const HANDS_PER_MATCH=4;          // 東風戦: 東1局〜東4局
+const GUEST_SEAT=2;               // online guest always sits opposite the host (exists in 2/3/4P)
+const RON_TIMEOUT_MS=15000;       // online: a remote player's ron offer auto-passes after this
+const SPEED=(()=>{const v=+(new URLSearchParams(location.search).get('speed'));return v>=1&&v<=50?v:1;})();
+const LEVELS=['easy','normal','hard'];
+let difficulty=(()=>{try{const d=localStorage.getItem('mj_cpu_level');return LEVELS.includes(d)?d:'normal';}catch(_){return'normal';}})();
+function setDifficulty(d){if(!LEVELS.includes(d))return;difficulty=d;try{localStorage.setItem('mj_cpu_level',d);}catch(_){}renderDiffSlots();}
+
 // ── App state ──────────────────────────────────────────────────
-const me=JSON.parse(localStorage.getItem('arcade_user')||'null');
-let numPlayers=2,mySeat=null,isHost=false,roomId=null,roomSeats={};
-let G={},selTile=null,pollTimer=null,lastVersion=-1,acting=false;
-let ronTimerEl=null,ronCountdown=null;
+let me=null;try{me=JSON.parse(localStorage.getItem('arcade_user')||'null');}catch(_){}
+let numPlayers=4,mySeat=0,role='solo';   // role: 'solo' | 'host' | 'guest'
+let G={},sel=null,riichiMode=false,gen=0,trackedMatch=null;
+let roomCode=null,guestJoined=false,guestName=null,lobbyHostName=null;
+let lobbyTimer=null,msgTimer=null,guestTimer=null,msgSeq=0,pushSeq=0,pushing=false,pushWanted=false;
+let lastSeq=-1,sentAskId=null,ronShownFor=null,guestBusy=false,msgBusy=false;
+let riichiCache={id:null,set:null};
+
+// Timers that belong to the current match only (cancelled by gen++).
+function later(fn,ms){const g=gen;setTimeout(()=>{if(g===gen)fn();},Math.max(0,ms/SPEED));}
+function laterReal(fn,ms){const g=gen;setTimeout(()=>{if(g===gen)fn();},ms);}
 
 // ── Screen management ─────────────────────────────────────────
-function showScreen(id){
-  ['screen-mode','screen-solo','screen-online','screen-lobby','screen-game'].forEach(s=>{
-    document.getElementById(s).style.display=s===id?'flex':'none';
-  });
-}
+const SCREENS=['screen-mode','screen-solo','screen-online','screen-lobby','screen-game'];
+function showScreen(id){SCREENS.forEach(s=>{document.getElementById(s).style.display=s===id?'flex':'none';});}
+function curScreen(){return SCREENS.find(s=>document.getElementById(s).style.display!=='none');}
 showScreen('screen-mode');
 
 // ── Seat name helpers ─────────────────────────────────────────
@@ -301,908 +411,842 @@ const SEAT_LABELS_JA=['東','南','西','北'];
 const SEAT_LABELS_EN=['East','South','West','North'];
 function seatLabel(seat){return (lang==='en'?SEAT_LABELS_EN:SEAT_LABELS_JA)[seat]||'?';}
 function seatName(seat){
-  if(mySeat===null){
-    // solo seat names
-    if(seat===0){
-      return lang==='en'?'East(you)':'東(あなた)';
-    }
-    if(numPlayers===2&&seat===2){
-      return lang==='en'?'West(opponent AI)':'西(対面AI)';
-    }
-    return seatLabel(seat)+' AI';
-  }
   if(seat===mySeat)return seatLabel(seat)+T('youSuffix');
-  const info=roomSeats[seat];
-  if(info&&info.name)return seatLabel(seat)+' '+info.name;
-  return seatLabel(seat)+' AI';
+  const nm=G&&G.names&&G.names[seat];
+  if(nm)return seatLabel(seat)+' '+nm;
+  return seatLabel(seat)+' CPU';
 }
-function isAISeat(seat){
-  if(mySeat===null)return seat!==0;
-  return !roomSeats[seat];
-}
+function myName(){return String((me&&(me.username||me.full_name))||T('playerDefault')).slice(0,16);}
 
-// ── Display mapping (rotate so mySeat is at bottom) ───────────
-function getDisplaySeats(){
-  const order=turnOrder(numPlayers);
-  if(mySeat===null)return order;
-  const myIdx=order.indexOf(mySeat);
-  return order.map((_,i)=>order[(myIdx+i)%order.length]);
-}
-// Returns {bottom, right?, top, left?} → seat numbers at each position
+// ── Display mapping (rotate so mySeat is at the bottom) ────────
+function getDisplaySeats(){const order=turnOrder(numPlayers);const myIdx=Math.max(0,order.indexOf(mySeat));return order.map((_,i)=>order[(myIdx+i)%order.length]);}
 function getDisplayMap(){
   const ds=getDisplaySeats();
   if(numPlayers===2)return{bottom:ds[0],top:ds[1]};
   if(numPlayers===3)return{bottom:ds[0],right:ds[1],top:ds[2]};
   return{bottom:ds[0],right:ds[1],top:ds[2],left:ds[3]};
 }
-
-// ── Layout setup ──────────────────────────────────────────────
-function applyLayout(n){
+function applyLayout(){
   const dm=getDisplayMap();
   document.getElementById('block-1').style.display=dm.right!==undefined?'':'none';
   document.getElementById('block-3').style.display=dm.left!==undefined?'':'none';
-  document.getElementById('lbl-2').textContent=seatName(dm.top);
-  if(dm.right!==undefined)document.getElementById('lbl-1').textContent=seatName(dm.right);
-  if(dm.left!==undefined)document.getElementById('lbl-3').textContent=seatName(dm.left);
-  document.getElementById('player-lbl').textContent=seatName(dm.bottom);
   const cdis=document.getElementById('cdis');
-  cdis.style.gridTemplateColumns=n===2?'1fr':'1fr 1fr';
-  cdis.innerHTML='';
-  turnOrder(n).forEach(p=>{
-    const div=document.createElement('div');div.className='cdi';
-    div.innerHTML=`<div class="cdil">${seatName(p)}</div><div class="cdtiles" id="cdis-${p}"></div>`;
-    cdis.appendChild(div);
-  });
-}
-
-// ── Solo game ─────────────────────────────────────────────────
-function initSoloGame(n){
-  mySeat=null;isHost=false;roomId=null;roomSeats={};
-  numPlayers=n;
-  if(typeof SND!=='undefined') SND.startBGM('mahjong');
-  showScreen('screen-game');
-  applyLayout(n);
-  const wall=mkDeck(),hands=[[],[],[],[]];
-  const order=turnOrder(n);
-  for(const p of order)for(let i=0;i<13;i++)hands[p].push(wall.pop());
-  G={wall,hands,discards:[[],[],[],[]],draw:null,turn:0,phase:'discard',
-     scores:Object.fromEntries(order.map(p=>[p,25000])),last:null,over:false};
-  selTile=null;
-  renderScores();
-  playerDraw();
-}
-
-function playerDraw(){
-  if(G.over)return;
-  if(!G.wall.length){endDraw();return;}
-  G.draw=G.wall.pop();G.turn=0;G.phase='discard';
-  if(typeof SND!=='undefined') SND.sfx.draw();
-  const full=[...G.hands[0],G.draw];
-  if(isWin(full)){showBtns(['tsumo']);showMsg(T('canTsumo'));}
-  else{showBtns([]);const w=getWaits(G.hands[0]);document.getElementById('tenpai-line').textContent=w.length?`${T('tenpaiLabel')} ${w.map(t=>tc(t)).join(' ')}`:''}
-  render();
-}
-
-function aiTurn(p){
-  if(G.over)return;
-  setTimeout(()=>{
-    if(G.over)return;
-    if(!G.wall.length){endDraw();return;}
-    const drawn=G.wall.pop();
-    const full=[...G.hands[p],drawn];
-    if(isWin(full)){
-      G.over=true;G.phase='over';G.hands[p]=full;
-      const gain=2000;G.scores[p]+=gain*3;
-      turnOrder(numPlayers).forEach(i=>{if(i!==p)G.scores[i]-=gain;});
-      if(typeof SND!=='undefined'){SND.stopBGM();SND.sfx.pointLose();}
-      showMsg(`${seatName(p)}${T('winsByTsumo')}`);showBtns(['ng','menu']);render();return;
-    }
-    const disc=bestDiscard(full);
-    G.hands[p]=full.filter(t=>t!==disc);G.discards[p].push(disc);G.last={tile:disc,p};render();
-    const waits=getWaits(G.hands[0]);
-    if(waits.some(w=>same(w,disc))){
-      G.phase='claim';showMsg(`${seatName(p)} ${tc(disc)}${T('discardedCanRon')}`);showBtns(['ron','pass']);return;
-    }
-    nextTurnSolo(p);
-  },800);
-}
-
-function nextTurnSolo(curP){
-  if(G.over)return;
-  const next=nextInOrder(curP,numPlayers);G.turn=next;
-  if(next===0){G.phase='discard';showMsg(T('yourTurn'));playerDraw();}
-  else setTimeout(()=>{if(!G.over)aiTurn(next);},400);
-}
-
-function endDraw(){G.over=true;G.phase='over';showMsg(T('exhaustedDraw'));showBtns(['ng','menu']);render();}
-
-function doDiscard(t){
-  if(G.phase!=='discard'||G.turn!==0)return;
-  if(typeof SND!=='undefined') SND.sfx.discard();
-  if(t===G.draw){G.discards[0].push(G.draw);G.last={tile:G.draw,p:0};G.draw=null;}
-  else{const idx=G.hands[0].indexOf(t);if(idx<0)return;G.hands[0].splice(idx,1);G.discards[0].push(t);G.last={tile:t,p:0};if(G.draw){G.hands[0].push(G.draw);G.hands[0]=sortH(G.hands[0]);G.draw=null;}}
-  selTile=null;document.getElementById('tenpai-line').textContent='';
-  const order=turnOrder(numPlayers);
-  for(const p of order){
-    if(p===0)continue;
-    if(getWaits(G.hands[p]).some(w=>same(w,G.last.tile))){
-      G.over=true;G.phase='over';G.hands[p]=[...G.hands[p],G.last.tile];
-      const gain=5800;G.scores[p]+=gain;G.scores[0]-=gain;
-      if(typeof SND!=='undefined'){SND.stopBGM();SND.sfx.pointLose();}
-      showMsg(`${seatName(p)}${T('winsByRon')}`);showBtns(['ng','menu']);render();return;
-    }
-  }
-  showBtns([]);render();const next=nextInOrder(0,numPlayers);G.turn=next;setTimeout(()=>{if(!G.over)aiTurn(next);},600);
-}
-
-function doTsumo(){G.over=true;G.phase='over';G.hands[0]=[...G.hands[0],G.draw];G.draw=null;const gain=2000;G.scores[0]+=gain*(numPlayers-1);turnOrder(numPlayers).filter(p=>p!==0).forEach(p=>G.scores[p]-=gain);if(typeof SND!=='undefined'){SND.stopBGM();SND.sfx.tsumo();}showMsg(T('tsumoWin'));showBtns(['ng','menu']);render();}
-function doRon(){if(!G.last)return;G.over=true;G.phase='over';G.hands[0]=[...G.hands[0],G.last.tile];const gain=5800;G.scores[0]+=gain;G.scores[G.last.p]-=gain;if(typeof SND!=='undefined'){SND.stopBGM();SND.sfx.ron();}showMsg(T('ronWin'));showBtns(['ng','menu']);render();}
-function doPass(){G.phase='draw';showBtns([]);showMsg('');nextTurnSolo(G.last.p);}
-
-// ── Online game state (object-based) ──────────────────────────
-function initOnlineGameState(n,seats){
-  const wall=mkDeck(),hands={},discards={},scores={};
-  const order=turnOrder(n);
-  for(const p of order){hands[p]=[];for(let i=0;i<13;i++)hands[p].push(wall.pop());discards[p]=[];scores[p]=25000;}
-  return{version:0,wall,hands,discards,draw:null,turn:order[0],phase:'draw',last:null,scores,over:false,pendingAction:null,ronOffer:null};
-}
-
-// ── Online: Room management ────────────────────────────────────
-async function createRoom(n){
-  if(!me){alert(T('loginRequired'));return;}
-  document.getElementById('online-err').textContent=T('creating');
-  const seats={0:{id:me.id,name:me.username||me.full_name||'Player'}};
-  const data=await sb('/rest/v1/mahjong_rooms',{method:'POST',body:JSON.stringify({host_id:me.id,status:'waiting',num_players:n,seats,game_state:{}})});
-  if(!data||!data[0]){document.getElementById('online-err').textContent=T('createFailed');return;}
-  roomId=data[0].id;roomSeats=seats;mySeat=0;isHost=true;numPlayers=n;
-  enterLobby(data[0]);
-}
-
-async function joinRoom(){
-  if(!me){alert(T('loginRequired'));return;}
-  const code=document.getElementById('room-code-input').value.trim().toLowerCase();
-  if(code.length<6){document.getElementById('online-err').textContent=T('enterCode');return;}
-  document.getElementById('online-err').textContent=T('searching');
-  const rooms=await sb(`/rest/v1/mahjong_rooms?id=ilike.${code}%&status=eq.waiting&select=*`);
-  if(!rooms||!rooms.length){document.getElementById('online-err').textContent=T('roomNotFound');return;}
-  const room=rooms[0];
-  const seats=room.seats||{};
-  const order=turnOrder(room.num_players);
-  const taken=Object.keys(seats).map(Number);
-  const available=order.filter(s=>!taken.includes(s));
-  if(!available.length){document.getElementById('online-err').textContent=T('roomFull');return;}
-  const mySeatNum=available[0];
-  const newSeats={...seats,[mySeatNum]:{id:me.id,name:me.username||me.full_name||'Player'}};
-  await sb(`/rest/v1/mahjong_rooms?id=eq.${room.id}`,{method:'PATCH',body:JSON.stringify({seats:newSeats})});
-  roomId=room.id;roomSeats=newSeats;mySeat=mySeatNum;isHost=false;numPlayers=room.num_players;
-  enterLobby({...room,seats:newSeats});
-}
-
-function enterLobby(room){
-  showScreen('screen-lobby');
-  const code=roomId.substring(0,6).toUpperCase();
-  document.getElementById('display-room-code').textContent=code;
-  renderLobby(room);
-  startPoll();
-  // Load friends for host invite
-  if(isHost&&me)loadFriendsForLobby();
-}
-
-async function loadFriendsForLobby(){
-  const [sent,recv]=await Promise.all([
-    sb(`/rest/v1/friends?requester_id=eq.${me.id}&status=eq.accepted&select=addressee_id`),
-    sb(`/rest/v1/friends?addressee_id=eq.${me.id}&status=eq.accepted&select=requester_id`)
-  ]);
-  const ids=[...(sent||[]).map(r=>r.addressee_id),...(recv||[]).map(r=>r.requester_id)];
-  if(!ids.length)return;
-  const users=await sb(`/rest/v1/profiles?id=in.(${ids.join(',')})&select=id,username,full_name`)||[];
-  if(!users.length)return;
-  const code=roomId.substring(0,6).toUpperCase();
-  const fl=document.getElementById('lobby-friend-list');fl.innerHTML='';
-  users.forEach(u=>{
-    const name=u.username||u.full_name||u.email||'?';
-    const div=document.createElement('div');div.className='lf-item';
-    div.innerHTML=`<span class="lf-name">${name}</span><button class="lf-copy-btn" data-code="${code}">${T('copyCode')}</button>`;
-    div.querySelector('.lf-copy-btn').addEventListener('click',function(){
-      navigator.clipboard?.writeText('麻雀ルームコード: '+this.dataset.code+' — mahjong.html').catch(()=>{});
-      this.textContent=T('copied');setTimeout(()=>{this.textContent=T('copyCode');},2000);
+  const key=numPlayers+'|'+mySeat;
+  if(cdis.dataset.key!==key){
+    cdis.dataset.key=key;
+    cdis.style.gridTemplateColumns=numPlayers===2?'1fr':'1fr 1fr';
+    cdis.innerHTML='';
+    turnOrder(numPlayers).forEach(p=>{
+      const div=document.createElement('div');div.className='cdi';
+      const l=document.createElement('div');l.className='cdil';l.id='cdil-'+p;
+      const t=document.createElement('div');t.className='cdtiles';t.id='cdis-'+p;
+      div.appendChild(l);div.appendChild(t);cdis.appendChild(div);
     });
-    fl.appendChild(div);
-  });
-  document.getElementById('lobby-friends').style.display='block';
-}
-
-function renderLobby(room){
-  roomSeats=room.seats||{};
-  const order=turnOrder(room.num_players);
-  const seats=document.getElementById('lobby-seats');seats.innerHTML='';
-  order.forEach(p=>{
-    const info=roomSeats[p];
-    const div=document.createElement('div');div.className='lobby-seat';
-    const isMe=info&&me&&info.id===me.id;
-    div.innerHTML=`<span class="seat-badge">${seatLabel(p)}</span>`+
-      (info?`<span class="seat-name ${isMe?'seat-you':''}">${info.name}${isMe?T('youSuffix'):''}</span>`
-           :`<span class="seat-empty">${T('waitingSeat')}</span>`);
-    seats.appendChild(div);
-  });
-  const joined=Object.keys(roomSeats).length;
-  const msg=document.getElementById('lobby-msg');
-  if(isHost){
-    const btn=document.getElementById('btn-start-game');
-    btn.style.display='block';
-    if(joined>=2){btn.disabled=false;msg.textContent=`${joined}/${room.num_players}${T('lobbyReady')}`;}
-    else{btn.disabled=true;msg.textContent=`${joined}/${room.num_players}${T('lobbyNeed1')}${2-joined}${T('lobbyNeed2')}`;}
-  }else{
-    msg.textContent=`${joined}/${room.num_players}${T('lobbyWaitHost')}`;
   }
+  turnOrder(numPlayers).forEach(p=>{const l=document.getElementById('cdil-'+p);if(l)l.textContent=seatName(p);});
 }
 
-// ── Online: Game start (host) ──────────────────────────────────
-async function startOnlineGame(){
-  if(!isHost)return;
-  const gs=initOnlineGameState(numPlayers,roomSeats);
-  await sb(`/rest/v1/mahjong_rooms?id=eq.${roomId}`,{method:'PATCH',body:JSON.stringify({status:'playing',game_state:gs})});
+// ── Scoring / yaku (simplified closed-hand riichi rules) ──────
+function evalYaku(full,seat,tsumo,riichi){
+  const list=[];const c=cnt(full);const normal=isWinNormal(full);
+  list.push(['和了 (基本)','Win (base)',1]);
+  if(riichi)list.push(['立直','Riichi',1]);
+  if(tsumo)list.push(['門前清自摸和','Menzen Tsumo',1]);
+  if(full.every(t=>t.s!==Z&&t.r>=2&&t.r<=8))list.push(['断么九','All Simples',1]);
+  if(!normal&&isChiitoi(full))list.push(['七対子','Seven Pairs',2]);
+  if(normal){
+    const nz=c.filter(x=>x>0);
+    if(nz.every(x=>x===2||x===3)&&nz.filter(x=>x===2).length===1)list.push(['対々和','All Triplets',2]);
+    [4,5,6].forEach(d=>{if(c[27+d]>=3)list.push(['役牌 '+ZC[d],'Dragon '+ZC_EN[d],1]);});
+    if(c[27]>=3)list.push(['場風 東','Round Wind East',1]);
+    if(c[27+seat]>=3)list.push(['自風 '+ZC[seat],'Seat Wind '+ZC_EN[seat],1]);
+  }
+  const suits=new Set(full.filter(t=>t.s!==Z).map(t=>t.s));const hasZ=full.some(t=>t.s===Z);
+  if(suits.size===1&&!hasZ)list.push(['清一色','Full Flush',6]);
+  else if(suits.size===1&&hasZ)list.push(['混一色','Half Flush',3]);
+  return{list,han:list.reduce((a,y)=>a+y[2],0)};
 }
+function ronPoints(han){if(han<=1)return 1500;if(han===2)return 2900;if(han===3)return 5800;if(han<=5)return 8000;if(han<=7)return 12000;if(han<=10)return 16000;if(han<=12)return 24000;return 32000;}
+function wallN(){return G.wall?G.wall.length:(G.wallN||0);}
+function isFuriten(q,waits){const w=waits||getWaits(G.hands[q]);return w.some(x=>G.discards[q].some(d=>same(d,x)));}
+function canRon(q,tile){const w=getWaits(G.hands[q]);return w.some(x=>same(x,tile))&&!isFuriten(q,w);}
+function canDeclareRiichi(p){return !G.riichi[p]&&G.scores[p]>=1000&&wallN()>=4;}
+// Discards (hand index, or -1 = the drawn tile) that leave the hand tenpai.
+function riichiChoices(p){
+  const id=`${G.matchId}|${G.handNo}|${G.ask&&G.ask.id}|${p}`;
+  if(riichiCache.id===id&&riichiCache.set)return riichiCache.set;
+  const hand=G.hands[p],set=new Set();
+  if(G.draw){
+    if(getWaits(hand).length)set.add(-1);
+    hand.forEach((t,i)=>{const rest=hand.filter((_,j)=>j!==i);rest.push(G.draw);if(getWaits(rest).length)set.add(i);});
+  }
+  riichiCache={id,set};return set;
+}
+function placement(seat){
+  const s=G.scores[seat];const others=G.order.filter(q=>q!==seat);
+  const higher=others.filter(q=>G.scores[q]>s).length,lower=others.filter(q=>G.scores[q]<s).length;
+  if(higher===0&&lower>0)return'win';
+  if(lower===0&&higher>0)return'loss';
+  return'draw';
+}
+function finalRanking(){return[...G.order].sort((a,b)=>G.scores[b]-G.scores[a]||G.order.indexOf(a)-G.order.indexOf(b));}
 
-// ── Online: Poll ──────────────────────────────────────────────
-function startPoll(){stopPoll();pollTimer=setInterval(pollRoom,1500);}
-function stopPoll(){if(pollTimer){clearInterval(pollTimer);pollTimer=null;}}
-
-async function pollRoom(){
-  const data=await sb(`/rest/v1/mahjong_rooms?id=eq.${roomId}&select=*`);
-  if(!data||!data[0])return;
-  const room=data[0];
-  roomSeats=room.seats||{};
-  if(room.status==='waiting'){renderLobby(room);return;}
-  if(room.status==='playing'){
-    const gs=room.game_state;
-    if(!gs||!gs.version)return;
-    if(document.getElementById('screen-lobby').style.display!=='none'){
-      numPlayers=room.num_players;
-      G=gs;lastVersion=gs.version;
-      showScreen('screen-game');
-      applyLayout(numPlayers);
-      renderScores();
-      render();
-      processOnlineTurn();
-      return;
+// ── CPU logic ─────────────────────────────────────────────────
+// visible[k] = copies of kind k this seat can see (own tiles + every discard).
+function visibleCounts(p,full){const v=cnt(full);G.order.forEach(q=>G.discards[q].forEach(t=>v[ti(t)]++));return v;}
+function ukeire(rest,sh,vis){let n=0;for(let k=0;k<34;k++){if(vis[k]>=4)continue;if(shanten([...rest,tileOf(k)])<sh)n+=4-vis[k];}return n;}
+// Danger of discarding t against riichi players (0 = safe). Genbutsu > honours seen often > suji > the rest.
+function danger(t,threats,vis){
+  let worst=0;
+  for(const r of threats){
+    const dis=G.discards[r];let d;
+    if(dis.some(x=>same(x,t)))d=0;
+    else if(t.s===Z){const v=vis[ti(t)];d=v>=3?1:v===2?2:4;}
+    else{
+      const has=rk=>dis.some(x=>x.s===t.s&&x.r===rk);
+      const lo=t.r>3&&has(t.r-3),hi=t.r<7&&has(t.r+3);
+      const suji=(t.r<=3)?hi:(t.r>=7)?lo:(lo&&hi);
+      const half=t.r>=4&&t.r<=6&&(lo||hi);
+      if(suji)d=t.r===1||t.r===9?2:3;
+      else if(half)d=6;
+      else d=(t.r===1||t.r===9)?6:(t.r===2||t.r===8)?7:9;
     }
-    if(gs.version!==lastVersion){
-      lastVersion=gs.version;
-      G=gs;
-      render();
-      if(!G.over)processOnlineTurn();
-    }
+    if(d>worst)worst=d;
   }
+  return worst;
+}
+// Returns the index in G.hands[p] to discard, or -1 for the drawn tile.
+function cpuChooseDiscard(p){
+  const hand=G.hands[p],full=[...hand,G.draw],last=full.length-1;
+  const toIdx=i=>i===last?-1:i;
+  const lvl=G.level||'normal';
+  if(lvl==='easy'){
+    // Random-ish: one of the three least-connected tiles (no reading, no defence).
+    const sc=full.map((t,i)=>({i,s:tScore(t,full.filter((_,j)=>j!==i))+Math.random()*3}));
+    sc.sort((a,b)=>a.s-b.s);
+    return toIdx(sc[0|Math.random()*Math.min(3,sc.length)].i);
+  }
+  const opts=[],seen=new Set();
+  full.forEach((t,i)=>{const k=ti(t);if(seen.has(k))return;seen.add(k);const rest=full.filter((_,j)=>j!==i);opts.push({i,t,rest,sh:shanten(rest),ts:tScore(t,rest)});});
+  const minSh=Math.min(...opts.map(o=>o.sh));
+  if(lvl==='normal'){
+    // Shanten-minimising, ties broken by the simple connectivity score. No defence.
+    const c=opts.filter(o=>o.sh===minSh).sort((a,b)=>a.ts-b.ts);
+    return toIdx(c[0].i);
+  }
+  // hard: shanten + tile acceptance, and fold against riichi when far from tenpai.
+  const vis=visibleCounts(p,full);
+  const threats=G.order.filter(q=>q!==p&&G.riichi[q]);
+  opts.forEach(o=>{o.dg=threats.length?danger(o.t,threats,vis):0;});
+  const defend=threats.length&&(minSh>=2||(minSh===1&&wallN()<40));
+  if(defend){
+    opts.sort((a,b)=>a.dg-b.dg||a.sh-b.sh||a.ts-b.ts);
+    return toIdx(opts[0].i);
+  }
+  const c=opts.filter(o=>o.sh===minSh);
+  c.forEach(o=>{o.uk=ukeire(o.rest,o.sh,vis);});
+  c.sort((a,b)=>b.uk-a.uk||a.dg-b.dg||a.ts-b.ts);
+  return toIdx(c[0].i);
+}
+function cpuWantsRiichi(p,rest){
+  if((G.level||'normal')==='easy')return false;
+  return canDeclareRiichi(p)&&getWaits(rest).length>0;
+}
+function cpuAct(p,id){
+  if(!G.ask||G.ask.id!==id||G.ask.seat!==p||G.ask.kind!=='discard')return;
+  const full=[...G.hands[p],G.draw];
+  if(isWin(full)){actTsumo(p,id);return;}
+  if(G.riichi[p]){actDiscard(p,-1,false,id);return;}
+  const idx=cpuChooseDiscard(p);
+  const rest=idx===-1?G.hands[p].slice():(()=>{const r=G.hands[p].filter((_,j)=>j!==idx);r.push(G.draw);return r;})();
+  actDiscard(p,idx,cpuWantsRiichi(p,rest),id);
 }
 
-// ── Online: Process current turn ──────────────────────────────
-async function processOnlineTurn(){
-  if(acting||!G||G.over)return;
-  const seat=G.turn;
-
-  // Handle pending action (host reads non-host human actions)
-  if(isHost&&G.pendingAction){
-    acting=true;
-    await applyPendingAction(G.pendingAction);
-    acting=false;
-    return;
-  }
-
-  // Ron offer handling
-  if(G.ronOffer){
-    const deadline=G.ronOffer.deadline;
-    const myOffer=mySeat!==null&&G.ronOffer.seats&&G.ronOffer.seats[mySeat];
-    if(myOffer&&!G.over){
-      const ms=deadline-Date.now();
-      if(ms>0){
-        showBtns(['ron','pass']);
-        showMsg(`${tc(G.last.tile)} — ${T('canRon')}`);
-        startRonCountdown(ms,async()=>{
-          // Auto-pass on timeout
-          await onlineAction({type:'pass',seat:mySeat});
-        });
-        return;
-      }
-    }
-    // Host: check if deadline passed, advance
-    if(isHost&&Date.now()>deadline){
-      acting=true;
-      await advanceAfterRonOffer();
-      acting=false;
-    }
-    return;
-  }
-
-  // My turn
-  if(seat===mySeat){
-    if(G.phase==='draw'){
-      if(isHost){
-        // Host draws for themselves
-        acting=true;
-        await hostDraw(seat);
-        acting=false;
-      }
-      // Non-host: host will draw for us, we wait
-    } else if(G.phase==='discard'){
-      // Show discard UI
-      const full=[...G.hands[mySeat],...(G.draw?[G.draw]:[])];
-      if(G.draw&&isWin(full)){showBtns(['tsumo']);}
-      else{showBtns([]);}
-      const waits=getWaits(G.hands[mySeat]);
-      document.getElementById('tenpai-line').textContent=waits.length?`${T('tenpaiLabel')} ${waits.map(t=>tc(t)).join(' ')}`:'';
-    }
-  } else if(isHost){
-    // Host handles non-my-seat turns
-    if(G.phase==='draw'){
-      acting=true;
-      if(isAISeat(seat)){await hostAITurn(seat);}
-      else{await hostDraw(seat);}  // draw for human, wait for their pendingAction
-      acting=false;
-    }
-  }
-}
-
-async function hostDraw(seat){
-  if(!G.wall.length){await saveGS({...G,over:true,phase:'over',winType:'draw'});return;}
-  const wall=[...G.wall];
-  const drawn=wall.pop();
-  const newHands={...G.hands,[seat]:[...G.hands[seat]]};
-  const newG={...G,wall,draw:drawn,phase:'discard',turn:seat,version:G.version+1,pendingAction:null};
-  if(seat===mySeat){
-    // It's host's own turn, check tsumo
-    const full=[...newG.hands[seat],drawn];
-    if(isWin(full)){showBtns(['tsumo']);showMsg(T('canTsumo'));}
-    else{showBtns([]);const w=getWaits(newG.hands[seat]);document.getElementById('tenpai-line').textContent=w.length?`${T('tenpaiLabel')} ${w.map(t=>tc(t)).join(' ')}`:'';}
-  }
-  await saveGS(newG);
-}
-
-async function hostAITurn(seat){
-  if(!G.wall.length){await saveGS({...G,over:true,phase:'over',winType:'draw'});return;}
-  const wall=[...G.wall];
-  const drawn=wall.pop();
-  const full=[...G.hands[seat],drawn];
-  if(isWin(full)){
-    const newScores={...G.scores,[seat]:(G.scores[seat]||25000)+2000*(numPlayers-1)};
-    turnOrder(numPlayers).forEach(p=>{if(p!==seat)newScores[p]=(newScores[p]||25000)-2000;});
-    const newHands={...G.hands,[seat]:full};
-    await saveGS({...G,wall,hands:newHands,scores:newScores,over:true,phase:'over',winType:'tsumo',winner:seat,version:G.version+1,pendingAction:null});
-    return;
-  }
-  const disc=bestDiscard(full);
-  const newHand=full.filter(t=>t!==disc);
-  const newDiscards={...G.discards,[seat]:[...G.discards[seat],disc]};
-  const newHands={...G.hands,[seat]:newHand};
-  const newG={...G,wall,hands:newHands,discards:newDiscards,draw:null,last:{tile:disc,p:seat},phase:'discard_done',version:G.version+1,pendingAction:null};
-  await handleAfterDiscard(newG,seat,disc);
-}
-
-async function applyPendingAction(action){
-  const seat=action.seat;
-  if(action.type==='discard'){
-    const tile=action.tile;
-    const hand=[...G.hands[seat]];
-    const idx=hand.findIndex(t=>same(t,tile));
-    if(idx<0){await saveGS({...G,pendingAction:null,version:G.version+1});return;}
-    hand.splice(idx,1);
-    const newDiscards={...G.discards,[seat]:[...G.discards[seat],tile]};
-    const newHands={...G.hands,[seat]:hand};
-    const newG={...G,hands:newHands,discards:newDiscards,draw:null,last:{tile,p:seat},pendingAction:null};
-    await handleAfterDiscard(newG,seat,tile);
-  } else if(action.type==='tsumo'){
-    const hand=[...G.hands[seat],G.draw];
-    const gain=2000;
-    const newScores={...G.scores,[seat]:(G.scores[seat]||25000)+gain*(numPlayers-1)};
-    turnOrder(numPlayers).forEach(p=>{if(p!==seat)newScores[p]=(newScores[p]||25000)-gain;});
-    await saveGS({...G,hands:{...G.hands,[seat]:hand},scores:newScores,over:true,phase:'over',winType:'tsumo',winner:seat,draw:null,pendingAction:null,version:G.version+1});
-  } else if(action.type==='ron'){
-    const hand=[...G.hands[seat],G.last.tile];
-    const loser=G.last.p;const gain=5800;
-    const newScores={...G.scores,[seat]:(G.scores[seat]||25000)+gain,[loser]:(G.scores[loser]||25000)-gain};
-    await saveGS({...G,hands:{...G.hands,[seat]:hand},scores:newScores,over:true,phase:'over',winType:'ron',winner:seat,pendingAction:null,ronOffer:null,version:G.version+1});
-  } else if(action.type==='pass'){
-    const newOffer=G.ronOffer?{...G.ronOffer,seats:{...G.ronOffer.seats}}:null;
-    if(newOffer)delete newOffer.seats[seat];
-    const anyLeft=newOffer&&Object.keys(newOffer.seats).length>0;
-    if(anyLeft){await saveGS({...G,ronOffer:newOffer,pendingAction:null,version:G.version+1});}
-    else{await advanceAfterRonOffer({...G,ronOffer:null,pendingAction:null});}
-  }
-}
-
-async function handleAfterDiscard(newG,discardSeat,disc){
-  // Check AI ron
+// ── Engine (solo + online host; the guest only renders snapshots) ──
+function newMatch(kinds,names){
+  gen++;
   const order=turnOrder(numPlayers);
-  for(const p of order){
-    if(p===discardSeat)continue;
-    if(isAISeat(p)&&getWaits(newG.hands[p]).some(w=>same(w,disc))){
-      const gain=5800;
-      const newScores={...newG.scores,[p]:(newG.scores[p]||25000)+gain,[discardSeat]:(newG.scores[discardSeat]||25000)-gain};
-      const hand=[...newG.hands[p],disc];
-      await saveGS({...newG,hands:{...newG.hands,[p]:hand},scores:newScores,over:true,phase:'over',winType:'ron',winner:p,version:newG.version+1,pendingAction:null});
-      return;
+  const scores=[0,0,0,0];order.forEach(p=>scores[p]=25000);
+  G={n:numPlayers,order,level:difficulty,kinds,names,scores,pot:0,handNo:0,
+     matchId:Math.random().toString(36).slice(2)+Date.now().toString(36),askId:0};
+  if(typeof SND!=='undefined')SND.startBGM('mahjong');
+  startHand();
+}
+function startHand(){
+  const order=G.order;G.dealer=order[G.handNo%order.length];
+  const wall=mkDeck(),hands=[[],[],[],[]];
+  for(const p of order){for(let i=0;i<13;i++)hands[p].push(wall.pop());hands[p]=sortH(hands[p]);}
+  Object.assign(G,{wall,hands,discards:[[],[],[],[]],riichi:[false,false,false,false],riichiAt:[-1,-1,-1,-1],
+    draw:null,turn:G.dealer,phase:'deal',last:null,ask:null,result:null,claimQ:[],final:null});
+  sel=null;riichiMode=false;
+  changed();
+  later(()=>drawFor(G.dealer),600);
+}
+function drawFor(p){
+  if(G.phase==='handEnd'||G.phase==='matchEnd')return;
+  if(!G.wall.length){exhaustive();return;}
+  G.draw=G.wall.pop();G.turn=p;G.phase='discard';G.ask={seat:p,kind:'discard',id:++G.askId};
+  const k=G.kinds[p],id=G.ask.id;
+  if(k==='me'&&typeof SND!=='undefined')SND.sfx.draw();
+  changed();
+  if(k==='cpu')later(()=>cpuAct(p,id),700);
+  else if(G.riichi[p]&&!isWin([...G.hands[p],G.draw]))later(()=>{if(G.ask&&G.ask.id===id)actDiscard(p,-1,false,id);},800);
+}
+function actDiscard(p,idx,decl,id){
+  const a=G.ask;
+  if(G.phase!=='discard'||!a||a.kind!=='discard'||a.seat!==p||(id!=null&&id!==a.id)||!G.draw)return false;
+  if(!Number.isInteger(idx))return false;
+  const hand=G.hands[p];
+  if(G.riichi[p]&&idx!==-1)return false;
+  if(idx!==-1&&(idx<0||idx>=hand.length))return false;
+  let tile,newHand=hand.slice();
+  if(idx===-1)tile=G.draw;
+  else{tile=newHand.splice(idx,1)[0];newHand.push(G.draw);newHand=sortH(newHand);}
+  if(decl&&!(canDeclareRiichi(p)&&getWaits(newHand).length))decl=false;
+  G.hands[p]=newHand;G.draw=null;G.discards[p].push(tile);G.last={tile,p};G.ask=null;
+  if(decl){G.riichi[p]=true;G.riichiAt[p]=G.discards[p].length-1;G.scores[p]-=1000;G.pot+=1000;}
+  if(G.kinds[p]==='me'&&typeof SND!=='undefined')SND.sfx.discard();
+  const ord=G.order,start=ord.indexOf(p);G.claimQ=[];
+  for(let k=1;k<ord.length;k++){const q=ord[(start+k)%ord.length];if(canRon(q,tile))G.claimQ.push(q);}
+  processClaims();
+  return true;
+}
+function processClaims(){
+  while(G.claimQ.length){
+    const q=G.claimQ.shift();
+    if(G.kinds[q]==='cpu'){winHand(q,'ron',G.last.p);return;}
+    G.phase='claim';G.ask={seat:q,kind:'ron',id:++G.askId};
+    changed();
+    if(G.kinds[q]==='remote'){const id=G.ask.id;laterReal(()=>{if(G.ask&&G.ask.id===id)actPass(q,id);},RON_TIMEOUT_MS);}
+    return;
+  }
+  const next=nextInOrder(G.last.p,G.n);
+  G.phase='between';G.turn=next;changed();
+  later(()=>drawFor(next),G.kinds[next]==='cpu'?350:250);
+}
+function claimOk(q,id){const a=G.ask;return G.phase==='claim'&&a&&a.kind==='ron'&&a.seat===q&&(id==null||id===a.id);}
+function actRon(q,id){if(!claimOk(q,id))return false;G.ask=null;winHand(q,'ron',G.last.p);return true;}
+function actPass(q,id){if(!claimOk(q,id))return false;G.ask=null;processClaims();return true;}
+function actTsumo(p,id){
+  const a=G.ask;
+  if(G.phase!=='discard'||!a||a.kind!=='discard'||a.seat!==p||(id!=null&&id!==a.id)||!G.draw)return false;
+  if(!isWin([...G.hands[p],G.draw]))return false;
+  G.ask=null;winHand(p,'tsumo',null);return true;
+}
+function winHand(w,type,loser){
+  const winTile=type==='tsumo'?G.draw:G.last.tile;
+  const full=[...G.hands[w],winTile];
+  const y=evalYaku(full,w,type==='tsumo',G.riichi[w]);
+  let base=ronPoints(y.han);if(w===G.dealer)base=Math.round(base*1.5/100)*100;
+  const d=[0,0,0,0];
+  if(type==='tsumo'){const others=G.order.filter(q=>q!==w);const each=Math.ceil(base/others.length/100)*100;others.forEach(q=>{d[q]-=each;d[w]+=each;});}
+  else{d[loser]-=base;d[w]+=base;}
+  const pot=G.pot;d[w]+=pot;G.pot=0;
+  G.order.forEach(q=>G.scores[q]+=d[q]);
+  G.draw=null;G.ask=null;
+  G.result={type,winner:w,loser,yaku:y.list,han:y.han,points:base,deltas:d,pot,hand:sortH(full),winTile};
+  if(typeof SND!=='undefined'){if(G.kinds[w]==='me')(type==='tsumo'?SND.sfx.tsumo:SND.sfx.ron)();else SND.sfx.pointLose();}
+  endHand();
+}
+function exhaustive(){
+  const ten=G.order.filter(q=>getWaits(G.hands[q]).length>0);
+  const d=[0,0,0,0];
+  if(ten.length&&ten.length<G.order.length){
+    const noten=G.order.filter(q=>!ten.includes(q));
+    ten.forEach(q=>d[q]+=3000/ten.length);noten.forEach(q=>d[q]-=3000/noten.length);
+  }
+  G.order.forEach(q=>G.scores[q]+=d[q]);
+  G.draw=null;G.ask=null;G.result={type:'draw',tenpai:ten,deltas:d};
+  endHand();
+}
+function endHand(){
+  const over=G.handNo+1>=HANDS_PER_MATCH||G.order.some(q=>G.scores[q]<0);
+  if(over&&G.pot){const top=finalRanking()[0];G.scores[top]+=G.pot;G.result.potToTop=G.pot;G.pot=0;}
+  G.phase=over?'matchEnd':'handEnd';G.turn=-1;
+  if(over){G.final=finalRanking();if(typeof SND!=='undefined')SND.stopBGM();}
+  changed();
+}
+function nextHand(){if(G.phase!=='handEnd')return;G.handNo++;startHand();}
+
+// Called after every engine state change.
+function changed(){
+  render();
+  if(role==='host')queuePush();
+  maybeTrack();
+}
+function maybeTrack(){
+  if(!G||G.phase!=='matchEnd'||!G.matchId||trackedMatch===G.matchId)return;
+  if(!G.kinds||(G.kinds[mySeat]!=='me'&&!(role==='guest'&&mySeat===GUEST_SEAT)))return;
+  trackedMatch=G.matchId;
+  if(window.TRACK)TRACK.result(placement(mySeat));
+}
+
+// ── Local player actions (solo/host run the engine, guest sends a message) ──
+function myAsk(kind){return G.ask&&G.ask.seat===mySeat&&G.ask.kind===kind&&!(role==='guest'&&sentAskId===G.ask.id);}
+function sendAct(a,extra){
+  const id=G.ask?G.ask.id:null;
+  if(id!=null&&(a==='discard'||a==='tsumo'||a==='ron'||a==='pass'))sentAskId=id;
+  sendMsg(Object.assign({type:'act',a,id},extra||{}));
+  render();
+}
+function localDiscard(i){
+  if(!myAsk('discard'))return;
+  const decl=riichiMode;riichiMode=false;sel=null;
+  if(role==='guest'){if(typeof SND!=='undefined')SND.sfx.discard();sendAct('discard',{idx:i,riichi:decl});}
+  else actDiscard(mySeat,i,decl,G.ask.id);
+}
+function tapTile(i){if(sel===i)localDiscard(i);else{sel=i;render();}}
+function localTsumo(){if(!myAsk('discard'))return;if(role==='guest')sendAct('tsumo');else actTsumo(mySeat,G.ask.id);}
+function localRon(){if(!myAsk('ron'))return;clearRonCountdown();if(role==='guest')sendAct('ron');else actRon(mySeat,G.ask.id);}
+function localPass(){if(!myAsk('ron'))return;clearRonCountdown();if(role==='guest')sendAct('pass');else actPass(mySeat,G.ask.id);}
+function localNext(){if(G.phase!=='handEnd')return;if(role==='guest')sendAct('next',{h:G.handNo});else nextHand();}
+function localRematch(){
+  if(G.phase!=='matchEnd')return;
+  if(role==='guest'){sendAct('rematch',{m:G.matchId});return;}
+  newMatch(G.kinds,G.names);
+}
+function toggleRiichi(){
+  if(!myAsk('discard')||!canDeclareRiichi(mySeat)||!riichiChoices(mySeat).size)return;
+  riichiMode=!riichiMode;
+  if(riichiMode&&sel!==null&&!riichiChoices(mySeat).has(sel))sel=null;
+  render();
+}
+
+// ── Solo start ────────────────────────────────────────────────
+function startSolo(n){
+  leaveOnline();
+  role='solo';mySeat=0;numPlayers=n;
+  const kinds=[0,1,2,3].map(p=>p===0?'me':'cpu');
+  showScreen('screen-game');
+  newMatch(kinds,[null,null,null,null]);
+}
+
+// ── Online (NETPLAY rooms + room_messages; host is authoritative) ──
+// Host  : runs the engine, pushes a snapshot to rooms.state after each change, reads the guest's
+//         actions from room_messages. Seats: host = 東(0), guest = 西(2), the rest are CPU.
+// Guest : polls rooms.state, renders it, and posts its actions to room_messages.
+const SB_HDR=()=>({'apikey':ARCADE_SB.key,'Authorization':'Bearer '+ARCADE_SB.key,'Content-Type':'application/json'});
+async function sendMsg(payload,keepalive){
+  if(!roomCode)return;
+  try{await fetch(ARCADE_SB.url+'/rest/v1/room_messages',{method:'POST',keepalive:!!keepalive,
+    headers:Object.assign(SB_HDR(),{'Prefer':'return=minimal'}),
+    body:JSON.stringify({room:roomCode,sender:role==='host'?'host':'guest',payload})});}catch(_){}
+}
+function setOnlineErr(m){document.getElementById('online-err').textContent=m||'';}
+async function hostCreate(n){
+  setOnlineErr(T('creating'));
+  let id;
+  try{id=(await NETPLAY.createRoom('mahjong',{phase:'lobby',n,hostName:myName(),level:difficulty})).id;}
+  catch(e){setOnlineErr(NETPLAY.npErr(e,GAMEKIT.t));return;}
+  leaveOnline();
+  roomCode=id;role='host';mySeat=0;numPlayers=n;guestJoined=false;guestName=null;msgSeq=0;pushSeq=0;
+  setOnlineErr('');
+  showScreen('screen-lobby');renderLobby();
+  lobbyTimer=setInterval(async()=>{
+    if(!roomCode||guestJoined)return;
+    try{const r=await NETPLAY.getRoom(roomCode);if(r&&r.status==='playing'&&!guestJoined){guestJoined=true;renderLobby();}}catch(_){}
+  },1500);
+  msgTimer=setInterval(pollMessages,1000);
+}
+async function pollMessages(){
+  if(msgBusy||!roomCode||role!=='host')return;msgBusy=true;
+  try{
+    const r=await fetch(ARCADE_SB.url+`/rest/v1/room_messages?room=eq.${roomCode}&sender=eq.guest&seq=gt.${msgSeq}&order=seq.asc&select=seq,payload`,{headers:SB_HDR()});
+    if(r.ok){const rows=await r.json();for(const m of rows){msgSeq=Math.max(msgSeq,m.seq);try{onGuestMsg(m.payload||{});}catch(e){console.warn('mj msg',e);}}}
+  }catch(_){}
+  msgBusy=false;
+}
+function onGuestMsg(m){
+  if(m.type==='hello'){
+    guestName=String(m.name||'').slice(0,16)||T('playerDefault');guestJoined=true;
+    if(G&&G.names&&G.kinds&&G.kinds[GUEST_SEAT]==='remote'){G.names[GUEST_SEAT]=guestName;changed();}
+    else renderLobby();
+    return;
+  }
+  if(m.type==='leave'){guestLeft();return;}
+  if(m.type!=='act'||!G||!G.kinds||G.kinds[GUEST_SEAT]!=='remote')return;
+  const s=GUEST_SEAT;
+  switch(m.a){
+    case 'discard':actDiscard(s,m.idx,!!m.riichi,m.id);break;
+    case 'tsumo':actTsumo(s,m.id);break;
+    case 'ron':actRon(s,m.id);break;
+    case 'pass':actPass(s,m.id);break;
+    case 'next':if(m.h===G.handNo)nextHand();break;
+    case 'rematch':if(G.phase==='matchEnd'&&m.m===G.matchId)newMatch(G.kinds,G.names);break;
+  }
+}
+function guestLeft(){
+  if(curScreen()==='screen-lobby'&&role==='host'){
+    guestJoined=false;guestName=null;
+    // Re-open the room so somebody else can take the seat.
+    fetch(ARCADE_SB.url+`/rest/v1/rooms?id=eq.${roomCode}`,{method:'PATCH',headers:SB_HDR(),body:JSON.stringify({status:'waiting',player2_token:null,updated_at:new Date().toISOString()})}).catch(()=>{});
+    renderLobby();return;
+  }
+  if(!G.kinds||G.kinds[GUEST_SEAT]!=='remote')return;
+  GAMEKIT.toast(T('guestLeft'),3500);
+  G.kinds[GUEST_SEAT]='cpu';G.names[GUEST_SEAT]=null;
+  const a=G.ask;
+  if(a&&a.seat===GUEST_SEAT){
+    if(a.kind==='discard'){const id=a.id;changed();later(()=>cpuAct(GUEST_SEAT,id),500);return;}
+    if(a.kind==='ron'){G.ask=null;G.claimQ.unshift(GUEST_SEAT);processClaims();return;}
+  }
+  changed();
+}
+function hostStart(){
+  if(role!=='host'||!guestJoined)return;
+  if(lobbyTimer){clearInterval(lobbyTimer);lobbyTimer=null;}
+  const kinds=[0,1,2,3].map(p=>p===0?'me':p===GUEST_SEAT?'remote':'cpu');
+  const names=[myName(),null,guestName||T('playerDefault'),null];
+  showScreen('screen-game');
+  NETPLAY.startPoll(roomCode,2000,()=>{});   // only for the shared "opponent disconnected" notice
+  newMatch(kinds,names);
+}
+function snapshot(){
+  const a=G.ask,k=a&&G.kinds[a.seat];
+  const turn=!a?'none':k==='remote'?'guest':k==='me'?'host':'cpu';
+  const g=Object.assign({},G,{wall:undefined,wallN:G.wall?G.wall.length:0,claimQ:undefined});
+  return{phase:'game',seq:++pushSeq,n:G.n,turn,gameOver:G.phase==='matchEnd',G:g};
+}
+function queuePush(){
+  if(role!=='host'||!roomCode)return;
+  pushWanted=true;if(pushing)return;pushing=true;
+  (async()=>{
+    while(pushWanted&&roomCode&&role==='host'){
+      pushWanted=false;
+      const st=snapshot();
+      NETPLAY.staleNotice=st.turn==='guest';
+      try{await NETPLAY.pushState(roomCode,st);}catch(e){console.warn('mj push',e&&e.message);}
+    }
+    pushing=false;
+  })();
+}
+async function guestJoin(){
+  const code=document.getElementById('room-code-input').value.trim();
+  if(code.replace(/[^A-Za-z0-9]/g,'').length!==6){setOnlineErr(T('enterCode'));return;}
+  setOnlineErr(T('searching'));
+  let room;
+  try{room=(await NETPLAY.joinRoom(code,'mahjong')).room;}
+  catch(e){setOnlineErr(NETPLAY.npErr(e,GAMEKIT.t));return;}
+  leaveOnline();
+  role='guest';mySeat=GUEST_SEAT;roomCode=room.id;lastSeq=-1;sentAskId=null;
+  const st=room.state||{};numPlayers=st.n||4;lobbyHostName=st.hostName||null;
+  G={};setOnlineErr('');
+  sendMsg({type:'hello',name:myName()});
+  showScreen('screen-lobby');renderLobby();
+  guestTimer=setInterval(guestPoll,1200);
+}
+async function guestPoll(){
+  if(guestBusy||document.hidden||role!=='guest'||!roomCode)return;guestBusy=true;
+  try{const r=await NETPLAY.getRoom(roomCode);if(!r)hostGone();else onGuestRoom(r);}catch(_){}
+  guestBusy=false;
+}
+function onGuestRoom(r){
+  const st=r.state||{};
+  if(st.phase==='closed'){hostGone();return;}
+  if(st.phase==='lobby'){numPlayers=st.n||numPlayers;lobbyHostName=st.hostName||null;if(curScreen()==='screen-lobby')renderLobby();return;}
+  if(st.phase!=='game'||!st.G||!(st.seq>lastSeq))return;
+  const prev=G;lastSeq=st.seq;G=st.G;numPlayers=G.n;
+  if(!prev||prev.matchId!==G.matchId||prev.handNo!==G.handNo||!G.ask||!prev.ask||prev.ask.id!==G.ask.id){sel=null;riichiMode=false;}
+  if(!G.ask||G.ask.id!==sentAskId)sentAskId=null;
+  if(curScreen()!=='screen-game'){showScreen('screen-game');if(typeof SND!=='undefined')SND.startBGM('mahjong');}
+  if(typeof SND!=='undefined'){
+    if(G.ask&&G.ask.seat===mySeat&&G.ask.kind==='discard'&&(!prev||!prev.ask||prev.ask.id!==G.ask.id))SND.sfx.draw();
+    if(G.result&&(!prev||!prev.result)){if(G.result.winner===mySeat)(G.result.type==='tsumo'?SND.sfx.tsumo:SND.sfx.ron)();else if(G.result.type!=='draw')SND.sfx.pointLose();}
+    if(G.phase==='matchEnd'&&prev&&prev.phase!=='matchEnd')SND.stopBGM();
+  }
+  render();maybeTrack();
+}
+function hostGone(){
+  const inGame=curScreen()==='screen-game';
+  stopOnlineTimers();roomCode=null;
+  if(inGame){GAMEKIT.toast(T('hostLeft'),4000);showMsg(T('hostLeft'));showBtns(['menu']);G.ask=null;}
+  else{role='solo';mySeat=0;showScreen('screen-online');setOnlineErr(T('hostLeft'));}
+}
+function stopOnlineTimers(){
+  [lobbyTimer,msgTimer,guestTimer].forEach(t=>t&&clearInterval(t));lobbyTimer=msgTimer=guestTimer=null;
+  NETPLAY.stopPoll();clearRonCountdown();
+}
+function leaveOnline(){
+  const code=roomCode,r=role;
+  if(code&&r==='host'){NETPLAY.pushState(code,{phase:'closed',gameOver:true}).catch(()=>{}).finally(()=>NETPLAY.deleteRoom(code));}
+  if(code&&r==='guest')sendMsg({type:'leave'});
+  stopOnlineTimers();
+  roomCode=null;role='solo';mySeat=0;guestJoined=false;guestName=null;
+}
+window.addEventListener('pagehide',()=>{
+  if(!roomCode)return;
+  if(role==='host'){
+    const h=SB_HDR();
+    fetch(ARCADE_SB.url+'/rest/v1/rooms?id=eq.'+roomCode,{method:'DELETE',headers:h,keepalive:true}).catch(()=>{});
+    fetch(ARCADE_SB.url+'/rest/v1/room_messages?room=eq.'+roomCode,{method:'DELETE',headers:h,keepalive:true}).catch(()=>{});
+  }else if(role==='guest')sendMsg({type:'leave'},true);
+});
+
+function renderLobby(){
+  document.getElementById('display-room-code').textContent=roomCode||'';
+  const seats=document.getElementById('lobby-seats');seats.innerHTML='';
+  turnOrder(numPlayers).forEach(p=>{
+    const div=document.createElement('div');div.className='lobby-seat';
+    const b=document.createElement('span');b.className='seat-badge';b.textContent=seatLabel(p);div.appendChild(b);
+    const nm=document.createElement('span');
+    let name=null,isMe=p===mySeat;
+    if(p===0)name=role==='host'?myName():(lobbyHostName||'Host');
+    else if(p===GUEST_SEAT)name=role==='guest'?myName():(guestJoined?(guestName||T('playerDefault')):null);
+    else name='CPU';
+    if(name){nm.className='seat-name'+(isMe?' seat-you':'');nm.textContent=name+(isMe?T('youSuffix'):'');}
+    else{nm.className='seat-empty';nm.textContent=T('waitingSeat');}
+    div.appendChild(nm);seats.appendChild(div);
+  });
+  const msg=document.getElementById('lobby-msg'),btn=document.getElementById('btn-start-game');
+  if(role==='host'){
+    btn.style.display='block';btn.disabled=!guestJoined;
+    msg.textContent=guestJoined?T('lobbyReady'):T('lobbyWaitGuest');
+  }else{btn.style.display='none';msg.textContent=T('lobbyWaitHost');}
+}
+
+// ── Render ─────────────────────────────────────────────────────
+function handTileW(){const avail=Math.min(window.innerWidth||840,840)-24;return Math.max(20,Math.min(40,Math.floor((avail-12)/14)-(window.innerWidth<=600?2:4)));}
+function labelInto(el,seat){
+  el.textContent=seatName(seat);
+  if(G.dealer===seat){const d=document.createElement('span');d.className='dmk';d.textContent=T('dealerMark');el.appendChild(d);}
+  if(G.riichi&&G.riichi[seat]){const r=document.createElement('span');r.className='rmk';r.textContent=T('riichiMark');el.appendChild(r);}
+}
+function discardEls(el,seat,opts){
+  el.innerHTML='';
+  (G.discards[seat]||[]).forEach((t,i,arr)=>{
+    const glow=i===arr.length-1&&G.last&&G.last.p===seat;
+    el.appendChild(makeTileEl(t,Object.assign({glow,rch:G.riichiAt&&G.riichiAt[seat]===i},opts)));
+  });
+}
+function render(){
+  if(!G||!G.hands)return;
+  numPlayers=G.n||numPlayers;
+  applyLayout();
+  const dm=getDisplayMap(),order=turnOrder(numPlayers),V=mySeat;
+  const ended=G.phase==='handEnd'||G.phase==='matchEnd';
+  document.getElementById('wall-num').textContent=wallN();
+  document.getElementById('wall-num2').textContent=wallN();
+  const rl=T('roundName').replace(/\{n\}/g,(G.handNo||0)+1).replace('{t}',HANDS_PER_MATCH);
+  document.getElementById('round-lbl').textContent=rl;
+  document.getElementById('round-badge').textContent=rl;
+  document.getElementById('pot-span').textContent=G.pot?`${T('potLabel')} ${G.pot}`:'';
+  document.getElementById('level-span').textContent=`CPU: ${T('lvl_'+(G.level||'normal'))}`;
+  // Labels + turn highlight
+  labelInto(document.getElementById('player-lbl'),dm.bottom);
+  document.getElementById('player-lbl').style.color=G.turn===V&&!ended?'#00d4aa':'#3a3a4a';
+  [['lbl-2',dm.top],['lbl-1',dm.right],['lbl-3',dm.left]].forEach(([id,seat])=>{
+    if(seat===undefined)return;const el=document.getElementById(id);labelInto(el,seat);
+    el.className='ai-lbl'+(G.turn===seat&&!ended?' active':'');
+  });
+  renderScores();
+  // My hand
+  const ph=document.getElementById('player-hand');ph.innerHTML='';
+  const W=handTileW();
+  const res=G.result;
+  if(ended&&res&&res.type!=='draw'&&res.winner===V){
+    res.hand.forEach(t=>ph.appendChild(makeTileEl(t,{w:W,glow:same(t,res.winTile)})));
+  }else{
+    const hand=G.hands[V]||[];
+    const myTurn=myAsk('discard')&&G.turn===V;
+    const rset=myTurn&&riichiMode?riichiChoices(V):null;
+    const allowed=i=>myTurn&&(G.riichi[V]?i===-1:(!rset||rset.has(i)));
+    hand.forEach((t,i)=>{const ok=allowed(i);ph.appendChild(makeTileEl(t,{w:W,sel:sel===i&&ok,pick:ok,dim:!!rset&&!ok,onClick:ok?()=>tapTile(i):null}));});
+    const drawn=G.draw&&G.turn===V&&G.phase==='discard'?G.draw:null;
+    if(drawn){
+      const sep=document.createElement('span');sep.className='draw-sep';ph.appendChild(sep);
+      const ok=allowed(-1);
+      ph.appendChild(makeTileEl(drawn,{w:W,sel:sel===-1&&ok,pick:ok,dim:!!rset&&!ok,onClick:ok?()=>tapTile(-1):null}));
     }
   }
-  // Check human ron offers
-  const ronSeats={};
-  for(const p of order){
-    if(p===discardSeat)continue;
-    if(!isAISeat(p)&&getWaits(newG.hands[p]).some(w=>same(w,disc)))ronSeats[p]=true;
+  // Other seats: backs during play, faces once the hand is over
+  [[dm.top,'hand-2','dis-2',false],[dm.right,'hand-1','dis-1',true],[dm.left,'hand-3','dis-3',true]].forEach(([seat,hid,did,side])=>{
+    if(seat===undefined)return;
+    const hEl=document.getElementById(hid);hEl.innerHTML='';
+    if(ended){
+      const wrap=document.createElement('div');wrap.className=side?'reveal-col':'reveal-row';
+      const isW=res&&res.type!=='draw'&&res.winner===seat;
+      (isW?res.hand:(G.hands[seat]||[])).forEach(t=>wrap.appendChild(makeTileEl(t,{xs:true,glow:isW&&same(t,res.winTile)})));
+      hEl.appendChild(wrap);
+    }else{
+      const n=(G.hands[seat]||[]).length+(G.draw&&G.turn===seat&&G.phase==='discard'?1:0);
+      for(let i=0;i<n;i++)hEl.appendChild(makeBackEl(true,side));
+    }
+    discardEls(document.getElementById(did),seat,{small:true});
+  });
+  discardEls(document.getElementById('player-dis'),V,{small:true});
+  order.forEach(p=>{
+    const cEl=document.getElementById('cdis-'+p);if(!cEl)return;cEl.innerHTML='';
+    const arr=G.discards[p]||[];
+    arr.slice(-6).forEach((t,i,a)=>{const glow=i===a.length-1&&G.last&&G.last.p===p;cEl.appendChild(makeTileEl(t,{xs:true,glow,rch:G.riichiAt&&G.riichiAt[p]===arr.length-a.length+i}));});
+  });
+  updateControls();
+  renderResult();
+}
+function updateControls(){
+  const V=mySeat,btns=['menu'];let msg='',ten='';
+  const ended=G.phase==='handEnd'||G.phase==='matchEnd';
+  const hostless=role==='guest'&&!roomCode;
+  if(hostless){showBtns(['menu']);showMsg(T('hostLeft'));return;}
+  if(myAsk('discard')){
+    const full=[...G.hands[V],G.draw];
+    if(isWin(full)){btns.push('tsumo');msg=T('canTsumo');}
+    else msg=G.riichi[V]?T('riichiAuto'):T('yourTurn');
+    if(!G.riichi[V]&&canDeclareRiichi(V)&&riichiChoices(V).size)btns.push('riichi');
+    if(riichiMode)msg=T('pickRiichi');
+  }else if(myAsk('ron')){
+    btns.push('ron','pass');msg=`${seatName(G.last.p)} ${tc(G.last.tile)}${T('discardedCanRon')}`;
+    if(role==='guest'&&ronShownFor!==G.ask.id){ronShownFor=G.ask.id;startRonCountdown(RON_TIMEOUT_MS-2000,()=>localPass());}
+  }else if(ended){
+    const r=G.result;
+    if(r.type==='draw')msg=T('exhaustedDraw');
+    else if(r.winner===V)msg=r.type==='tsumo'?T('tsumoWin'):T('ronWin');
+    else msg=seatName(r.winner)+(r.type==='tsumo'?T('winsByTsumo'):T('winsByRon'));
+    if(G.phase==='handEnd')btns.push('next');
+    else{btns.push('ng');msg+=' — '+T('matchOver');}
+  }else if(G.phase==='claim'){msg=T('waitingClaim');}
+  else if(G.phase==='discard'&&G.turn!==V){msg=`${seatName(G.turn)} ${T('thinking')}`;}
+  else if(role==='guest'&&sentAskId!=null){msg=T('sending');}
+  if(!myAsk('ron'))clearRonCountdown();
+  if(!myAsk('discard'))riichiMode=false;
+  // Tenpai line (waits of the 13 tiles currently held)
+  if(!ended&&G.hands[V]&&G.hands[V].length===13&&!(G.turn===V&&G.draw)){
+    const w=getWaits(G.hands[V]);
+    if(w.length)ten=`${T('tenpaiLabel')} ${w.map(tc).join(' ')}${isFuriten(V,w)?' '+T('furiten'):''}`;
   }
-  if(Object.keys(ronSeats).length){
-    const ronOffer={seats:ronSeats,deadline:Date.now()+10000};
-    await saveGS({...newG,phase:'ron_offer',ronOffer,version:newG.version+1,pendingAction:null});
-  } else {
-    await advanceAfterRonOffer(newG);
+  showBtns(btns);
+  document.getElementById('btn-riichi').classList.toggle('on',riichiMode);
+  document.getElementById('btn-riichi').textContent=riichiMode?T('riichiCancel'):T('riichiBtn');
+  showMsg(msg);
+  document.getElementById('tenpai-line').textContent=ten;
+}
+function renderResult(){
+  const box=document.getElementById('result');
+  const ended=G.phase==='handEnd'||G.phase==='matchEnd';
+  box.innerHTML='';box.classList.toggle('show',!!(ended&&G.result));
+  if(!ended||!G.result)return;
+  const r=G.result,L=lang==='en'?1:0;
+  const line=(a,b,cls)=>{const d=document.createElement('div');d.className=cls||'rs-line';const x=document.createElement('span');x.textContent=a;d.appendChild(x);if(b!=null){const y=document.createElement('span');y.textContent=b;d.appendChild(y);}return d;};
+  if(r.type!=='draw'){
+    const y=document.createElement('div');y.className='rs-yaku';
+    r.yaku.forEach(k=>y.appendChild(line(k[L],k[2]+T('han'))));
+    box.appendChild(y);
+    const tot=document.createElement('div');tot.className='rs-total';
+    tot.textContent=`${r.han}${T('han')}  ${r.points.toLocaleString()}${T('pts')}`+(r.winner===G.dealer?` (${T('dealerBonus')})`:'')+(r.pot?`  +${T('potLabel')} ${r.pot}`:'');
+    box.appendChild(tot);
+  }else{
+    box.appendChild(line(r.tenpai.length?`${T('tenpaiPlayers')}: ${r.tenpai.map(seatName).join(', ')}`:T('allNoten'),null,'rs-total'));
+  }
+  const dl=document.createElement('div');dl.className='rs-delta';
+  G.order.forEach(q=>{const v=r.deltas[q];if(!v)return;const s=document.createElement('span');s.className=v>0?'pos':'neg';s.textContent=`${seatName(q)} ${v>0?'+':''}${v}`;dl.appendChild(s);});
+  if(dl.childNodes.length)box.appendChild(dl);
+  if(G.phase==='matchEnd'&&G.final){
+    const h=document.createElement('div');h.className='rs-total';h.textContent=T('finalTitle');box.appendChild(h);
+    G.final.forEach((q,i)=>{const d=line(`${i+1}. ${seatName(q)}`,G.scores[q].toLocaleString(),'rs-rank'+(q===mySeat?' me':''));box.appendChild(d);});
+    const pl=placement(mySeat);
+    const f=document.createElement('div');f.className='rs-total';f.textContent=T('place_'+pl);box.appendChild(f);
   }
 }
-
-async function advanceAfterRonOffer(baseG){
-  const g=baseG||G;
-  if(!g.last)return;
-  const next=nextInOrder(g.last.p,numPlayers);
-  await saveGS({...g,turn:next,phase:'draw',ronOffer:null,pendingAction:null,version:g.version+1});
+function renderScores(){
+  const sc=document.getElementById('scores');sc.innerHTML='';
+  const order=turnOrder(numPlayers);
+  const ended=G.phase==='handEnd'||G.phase==='matchEnd';
+  const maxV=Math.max(...order.map(i=>G.scores[i]));
+  order.forEach(p=>{
+    const d=document.createElement('div');d.className='sc';
+    const l=document.createElement('span');l.className='sc-l';labelInto(l,p);
+    const v=document.createElement('span');v.className='sc-v'+(ended&&G.scores[p]===maxV?' win':'');v.id='sc'+p;v.textContent=(G.scores[p]||0).toLocaleString();
+    d.appendChild(l);d.appendChild(v);sc.appendChild(d);
+  });
 }
-
-async function saveGS(newG){
-  G=newG;
-  render();
-  await sb(`/rest/v1/mahjong_rooms?id=eq.${roomId}`,{method:'PATCH',body:JSON.stringify({game_state:newG})});
-}
-
-// ── Online: Non-host action submission ────────────────────────
-async function onlineAction(action){
-  if(!roomId)return;
-  const newG={...G,pendingAction:action,version:G.version+1};
-  G=newG;
-  render();
-  showBtns([]);
-  document.getElementById('tenpai-line').textContent='';
-  clearRonCountdown();
-  await sb(`/rest/v1/mahjong_rooms?id=eq.${roomId}`,{method:'PATCH',body:JSON.stringify({game_state:newG})});
-}
-
+function showMsg(m){document.getElementById('msg').textContent=m;}
+function showBtns(ids){['tsumo','ron','riichi','pass','next','ng','menu'].forEach(id=>document.getElementById('btn-'+id).className='abtn'+(ids.includes(id)?' show':''));}
+let ronCountdown=null;
 function startRonCountdown(ms,onExpire){
   clearRonCountdown();
-  const el=document.getElementById('ron-timer');
-  let sec=Math.ceil(ms/1000);
+  const el=document.getElementById('ron-timer');let sec=Math.ceil(ms/1000);
   el.textContent=`${T('ronTimerLabel')} ${sec}${T('seconds')}`;
   ronCountdown=setInterval(()=>{sec--;if(sec<=0){clearRonCountdown();onExpire();}else el.textContent=`${T('ronTimerLabel')} ${sec}${T('seconds')}`;},1000);
 }
 function clearRonCountdown(){if(ronCountdown){clearInterval(ronCountdown);ronCountdown=null;}document.getElementById('ron-timer').textContent='';}
 
-// ── Online discard (non-host) ─────────────────────────────────
-function doOnlineDiscard(t){
-  if(!roomId||G.turn!==mySeat||G.phase!=='discard')return;
-  let tile=t,usesDraw=false;
-  if(t===G.draw){usesDraw=true;tile=G.draw;}
-  else{const idx=G.hands[mySeat].findIndex(h=>same(h,t));if(idx<0)return;}
-  selTile=null;
-  if(isHost){
-    // Host: process directly
-    const hand=[...G.hands[mySeat]];
-    if(usesDraw){/* draw was not in hand, just discard */}
-    else{const idx=hand.findIndex(h=>same(h,t));if(idx>=0)hand.splice(idx,1);if(G.draw){hand.push(G.draw);}}
-    const disc=tile;
-    const newDiscards={...G.discards,[mySeat]:[...G.discards[mySeat],disc]};
-    const newG={...G,hands:{...G.hands,[mySeat]:hand},discards:newDiscards,draw:null,last:{tile:disc,p:mySeat},pendingAction:null};
-    handleAfterDiscard(newG,mySeat,disc);
-  } else {
-    onlineAction({type:'discard',seat:mySeat,tile});
-  }
-}
-
-function doOnlineTsumo(){
-  if(!roomId||G.turn!==mySeat||G.phase!=='discard')return;
-  if(isHost){applyPendingAction({type:'tsumo',seat:mySeat});}
-  else{onlineAction({type:'tsumo',seat:mySeat});}
-}
-
-function doOnlineRon(){
-  if(!roomId)return;
-  if(isHost){applyPendingAction({type:'ron',seat:mySeat});}
-  else{clearRonCountdown();onlineAction({type:'ron',seat:mySeat});}
-}
-function doOnlinePass(){
-  if(!roomId)return;
-  clearRonCountdown();
-  if(isHost){applyPendingAction({type:'pass',seat:mySeat});}
-  else{onlineAction({type:'pass',seat:mySeat});}
-}
-
-// ── Render ─────────────────────────────────────────────────────
-function render(){
-  // Online game: use object-indexed G
-  if(mySeat!==null){renderOnline();return;}
-  // Solo game
-  document.getElementById('wall-num').textContent=G.wall.length;
-  document.getElementById('wall-num2').textContent=G.wall.length;
-  turnOrder(numPlayers).forEach(p=>{
-    const el=document.getElementById('sc'+p);if(!el)return;
-    el.textContent=(G.scores[p]||0).toLocaleString();
-    el.className='sc-v'+(G.over&&G.scores[p]===Math.max(...turnOrder(numPlayers).map(i=>G.scores[i]))?' win':'');
-  });
-  turnOrder(numPlayers).forEach(p=>{
-    const id=p===0?'player-lbl':'lbl-'+p;
-    const el=document.getElementById(id);if(!el)return;
-    const active=G.turn===p&&!G.over;
-    if(p===0)el.style.color=active?'#00d4aa':'#3a3a4a';
-    else el.className='ai-lbl'+(active?' active':'');
-  });
-  const ph=document.getElementById('player-hand');ph.innerHTML='';
-  const canPick=G.phase==='discard'&&G.turn===0;
-  sortH(G.hands[0]).forEach(t=>{ph.appendChild(makeTileEl(t,{sel:t===selTile,pick:canPick,onClick:canPick?()=>{if(selTile===t)doDiscard(t);else{selTile=t;render();}}:null}));});
-  if(G.draw){const sep=document.createElement('span');sep.className='draw-sep';ph.appendChild(sep);ph.appendChild(makeTileEl(G.draw,{sel:G.draw===selTile,pick:canPick,onClick:canPick?()=>{if(selTile===G.draw)doDiscard(G.draw);else{selTile=G.draw;render();}}:null}));}
-  if(G.over&&G.hands[0].length>0){ph.innerHTML='';sortH(G.hands[0]).forEach(t=>ph.appendChild(makeTileEl(t,{})));}
-  [1,2,3].forEach(p=>{const side=(p===1||p===3);const hEl=document.getElementById('hand-'+p);if(!hEl)return;hEl.innerHTML='';if(G.hands[p])for(let i=0;i<G.hands[p].length;i++)hEl.appendChild(makeBackEl(true,side));});
-  turnOrder(numPlayers).forEach(p=>{
-    const mainId=p===0?'player-dis':'dis-'+p;
-    const mainEl=document.getElementById(mainId);
-    if(mainEl){mainEl.innerHTML='';G.discards[p].forEach((t,i)=>{const glow=i===G.discards[p].length-1&&G.last&&G.last.p===p;mainEl.appendChild(makeTileEl(t,{small:true,glow}));});}
-    const cEl=document.getElementById('cdis-'+p);
-    if(cEl){cEl.innerHTML='';G.discards[p].slice(-6).forEach((t,i,arr)=>{const glow=i===arr.length-1&&G.last&&G.last.p===p;cEl.appendChild(makeTileEl(t,{xs:true,glow}));});}
+// ── Difficulty selector ───────────────────────────────────────
+function renderDiffSlots(){
+  document.querySelectorAll('.diff-slot').forEach(slot=>{
+    slot.innerHTML='';
+    const l=document.createElement('div');l.className='diff-lbl';l.textContent=T('cpuLevel');slot.appendChild(l);
+    const row=document.createElement('div');row.className='diff-row';
+    LEVELS.forEach(lv=>{
+      const b=document.createElement('button');b.className='diff-btn'+(lv===difficulty?' sel':'');b.dataset.level=lv;
+      b.textContent=T('lvl_'+lv);b.setAttribute('aria-pressed',lv===difficulty);
+      b.addEventListener('click',()=>setDifficulty(lv));row.appendChild(b);
+    });
+    slot.appendChild(row);
+    const d=document.createElement('div');d.className='diff-desc';d.textContent=T('lvlDesc_'+difficulty);slot.appendChild(d);
   });
 }
-
-function renderOnline(){
-  if(!G||!G.hands)return;
-  document.getElementById('wall-num').textContent=(G.wall||[]).length;
-  document.getElementById('wall-num2').textContent=(G.wall||[]).length;
-  const dm=getDisplayMap();
-  // Update labels
-  document.getElementById('lbl-2').textContent=seatName(dm.top);
-  if(dm.right!==undefined)document.getElementById('lbl-1').textContent=seatName(dm.right);
-  if(dm.left!==undefined)document.getElementById('lbl-3').textContent=seatName(dm.left);
-  document.getElementById('player-lbl').textContent=seatName(dm.bottom);
-  // Turn highlights
-  const order=turnOrder(numPlayers);
-  order.forEach(p=>{
-    const active=G.turn===p&&!G.over;
-    if(p===mySeat)document.getElementById('player-lbl').style.color=active?'#00d4aa':'#3a3a4a';
-    else{
-      const slot=p===dm.top?'lbl-2':p===dm.right?'lbl-1':p===dm.left?'lbl-3':null;
-      if(slot){const el=document.getElementById(slot);if(el)el.className='ai-lbl'+(active?' active':'');}
-    }
-  });
-  // Scores
-  renderScores();
-  // My hand (bottom)
-  const bottomSeat=dm.bottom;
-  const ph=document.getElementById('player-hand');ph.innerHTML='';
-  const myHand=G.hands[bottomSeat]||[];
-  const canPick=G.turn===bottomSeat&&G.phase==='discard'&&!G.over;
-  sortH(myHand).forEach(t=>{
-    ph.appendChild(makeTileEl(t,{sel:t===selTile,pick:canPick,onClick:canPick?()=>{
-      if(selTile===t){selTile=null;doOnlineDiscard(t);}
-      else{selTile=t;render();}
-    }:null}));
-  });
-  if(G.draw&&G.turn===bottomSeat){
-    const sep=document.createElement('span');sep.className='draw-sep';ph.appendChild(sep);
-    ph.appendChild(makeTileEl(G.draw,{sel:G.draw===selTile,pick:canPick,onClick:canPick?()=>{
-      if(selTile===G.draw){selTile=null;doOnlineDiscard(G.draw);}
-      else{selTile=G.draw;render();}
-    }:null}));
-  }
-  if(G.over&&myHand.length>0){ph.innerHTML='';sortH(myHand).forEach(t=>ph.appendChild(makeTileEl(t,{})));}
-  // Other seats
-  const slotMap=[[dm.top,'hand-2','dis-2',false],[dm.right,'hand-1','dis-1',true],[dm.left,'hand-3','dis-3',true]];
-  slotMap.forEach(([seat,handId,disId,side])=>{
-    if(seat===undefined)return;
-    const hEl=document.getElementById(handId);
-    if(hEl){hEl.innerHTML='';const h=G.hands[seat]||[];for(let i=0;i<h.length;i++)hEl.appendChild(makeBackEl(true,side));}
-    const dEl=document.getElementById(disId);
-    if(dEl){dEl.innerHTML='';(G.discards[seat]||[]).forEach((t,i,arr)=>{const glow=i===arr.length-1&&G.last&&G.last.p===seat;dEl.appendChild(makeTileEl(t,{small:true,glow}));});}
-  });
-  // My discards
-  const pdEl=document.getElementById('player-dis');
-  if(pdEl){pdEl.innerHTML='';(G.discards[bottomSeat]||[]).forEach((t,i,arr)=>{const glow=i===arr.length-1&&G.last&&G.last.p===bottomSeat;pdEl.appendChild(makeTileEl(t,{small:true,glow}));});}
-  // Center discards
-  order.forEach(p=>{
-    const cEl=document.getElementById('cdis-'+p);
-    if(cEl){cEl.innerHTML='';(G.discards[p]||[]).slice(-6).forEach((t,i,arr)=>{const glow=i===arr.length-1&&G.last&&G.last.p===p;cEl.appendChild(makeTileEl(t,{xs:true,glow}));});}
-  });
-  // Game over message
-  if(G.over){
-    if(G.winType==='tsumo'){showMsg(G.winner===mySeat?T('tsumoWin'):`${seatName(G.winner)}${T('winsByTsumo')}`);}
-    else if(G.winType==='ron'){showMsg(G.winner===mySeat?T('ronWin'):`${seatName(G.winner)}${T('winsByRon')}`);}
-    else if(G.winType==='draw'){showMsg(T('exhaustedDraw'));}
-    showBtns(['ng','menu']);
-  }
-}
-
-function renderScores(){
-  const sc=document.getElementById('scores');sc.innerHTML='';
-  const order=turnOrder(numPlayers);
-  const scores=mySeat!==null?G.scores:G.scores;
-  order.forEach(p=>{
-    const d=document.createElement('div');d.className='sc';
-    const v=(scores&&scores[p])||25000;
-    const maxV=scores?Math.max(...order.map(i=>scores[i])):25000;
-    d.innerHTML=`<span class="sc-l">${seatName(p)}</span><span class="sc-v ${G.over&&v===maxV?'win':''}" id="sc${p}">${v.toLocaleString()}</span>`;
-    sc.appendChild(d);
-  });
-}
-
-function showMsg(m){document.getElementById('msg').textContent=m;}
-function showBtns(ids){['tsumo','ron','pass','ng','menu'].forEach(id=>document.getElementById('btn-'+id).className='abtn'+(ids.includes(id)?' show':''));}
 
 // ── Events ─────────────────────────────────────────────────────
 document.getElementById('btn-mode-solo').addEventListener('click',()=>showScreen('screen-solo'));
-document.getElementById('btn-mode-online').addEventListener('click',()=>{
-  if(!me){alert(T('loginRequiredOnline'));return;}
-  document.getElementById('online-err').textContent='';
-  showScreen('screen-online');
-});
+document.getElementById('btn-mode-online').addEventListener('click',()=>{setOnlineErr('');showScreen('screen-online');});
 document.getElementById('back-solo').addEventListener('click',()=>showScreen('screen-mode'));
 document.getElementById('back-online').addEventListener('click',()=>showScreen('screen-mode'));
-
-document.querySelectorAll('.np-btn[data-n]').forEach(btn=>{
-  btn.addEventListener('click',()=>initSoloGame(parseInt(btn.dataset.n)));
-});
-document.querySelectorAll('.np-btn[data-online-n]').forEach(btn=>{
-  btn.addEventListener('click',()=>createRoom(parseInt(btn.dataset.onlineN)));
-});
-document.getElementById('btn-join-room').addEventListener('click',joinRoom);
-document.getElementById('room-code-input').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom();});
-
-document.getElementById('btn-start-game').addEventListener('click',startOnlineGame);
-document.getElementById('btn-leave').addEventListener('click',async()=>{
-  stopPoll();
-  if(roomId){
-    const newSeats={...roomSeats};delete newSeats[mySeat];
-    await sb(`/rest/v1/mahjong_rooms?id=eq.${roomId}`,{method:'PATCH',body:JSON.stringify({seats:newSeats})});
-  }
-  roomId=null;mySeat=null;isHost=false;roomSeats={};
-  showScreen('screen-mode');
-});
-
-// Game action buttons
-document.getElementById('btn-tsumo').addEventListener('click',()=>{
-  if(mySeat!==null)doOnlineTsumo();else doTsumo();
-});
-document.getElementById('btn-ron').addEventListener('click',()=>{
-  if(mySeat!==null)doOnlineRon();else doRon();
-});
-document.getElementById('btn-pass').addEventListener('click',()=>{
-  if(mySeat!==null)doOnlinePass();else doPass();
-});
-document.getElementById('btn-ng').addEventListener('click',()=>{
-  if(mySeat!==null){
-    // Online: go back to lobby state
-    stopPoll();
-    showScreen('screen-mode');
-    roomId=null;mySeat=null;isHost=false;roomSeats={};
-  } else {
-    initSoloGame(numPlayers);
-  }
-});
+document.querySelectorAll('.np-btn[data-n]').forEach(btn=>btn.addEventListener('click',()=>startSolo(parseInt(btn.dataset.n))));
+document.querySelectorAll('.np-btn[data-online-n]').forEach(btn=>btn.addEventListener('click',()=>hostCreate(parseInt(btn.dataset.onlineN))));
+document.getElementById('btn-join-room').addEventListener('click',guestJoin);
+document.getElementById('room-code-input').addEventListener('keydown',e=>{if(e.key==='Enter')guestJoin();});
+document.getElementById('room-code-input').addEventListener('input',e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);if(v!==e.target.value)e.target.value=v;});
+document.getElementById('display-room-code').addEventListener('click',()=>{if(roomCode&&navigator.clipboard)navigator.clipboard.writeText(roomCode).then(()=>GAMEKIT.toast(T('copied')),()=>{});});
+document.getElementById('btn-start-game').addEventListener('click',hostStart);
+document.getElementById('btn-leave').addEventListener('click',()=>{leaveOnline();showScreen('screen-online');});
+document.getElementById('btn-tsumo').addEventListener('click',localTsumo);
+document.getElementById('btn-ron').addEventListener('click',localRon);
+document.getElementById('btn-pass').addEventListener('click',localPass);
+document.getElementById('btn-riichi').addEventListener('click',toggleRiichi);
+document.getElementById('btn-next').addEventListener('click',localNext);
+document.getElementById('btn-ng').addEventListener('click',localRematch);
 document.getElementById('btn-menu').addEventListener('click',()=>{
-  stopPoll();
-  if(roomId){roomId=null;mySeat=null;isHost=false;roomSeats={};}
+  gen++;leaveOnline();G={};sel=null;riichiMode=false;
+  if(typeof SND!=='undefined')SND.startBGM('title');
   showScreen('screen-mode');
 });
+let resizeT=null;
+window.addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if(curScreen()==='screen-game')render();},150);});
 
 const LANG={
   ja:{
-    // screen-mode
     pageTitle:'麻雀', modeTitle:'モード選択',
-    modeSolo:'1人プレイ',
-    modeVsAI:'vs AI',
-    modeFriends:'フレンドと遊ぶ',
-    modeOnline:'オンライン対戦',
-    // screen-solo
-    soloTitle:'プレイ人数を選択',
-    npSuffix:'人打ち',
-    soloNote:'あなた + AI 対戦',
-    backBtn:'← 戻る',
-    // screen-online
-    onlineTitle:'オンライン対戦',
-    createRoom:'ルームを作成',
-    orSep:'または',
-    joinRoomTitle:'ルームに参加',
-    joinBtn:'参加する',
-    // online errors
-    creating:'作成中...',
-    createFailed:'ルーム作成に失敗しました',
-    enterCode:'6文字のルームコードを入力してください',
-    searching:'検索中...',
-    roomNotFound:'ルームが見つかりません',
-    roomFull:'ルームが満員です',
-    // screen-lobby
-    roomCodeLabel:'ルームコード',
-    roomCodeHint:'フレンドにこのコードを教えてください',
-    inviteFriends:'フレンドを招待',
-    copyCode:'コードをコピー',
-    copied:'コピー済み！',
-    waitingSeat:'待機中...',
-    youSuffix:' (あなた)',
-    startGame:'ゲーム開始',
-    leaveBtn:'退出',
-    // lobby messages (built programmatically with counts)
-    lobbyReady:'人 参加済み — ゲーム開始できます',
-    lobbyNeed1:'人 参加中 — あと',
-    lobbyNeed2:'人必要',
-    lobbyWaitHost:'人 参加中 — ホストの開始を待っています...',
-    // screen-game
-    roundLabel:'東1局',
-    wallLabel:'壁牌:',
-    wallBadge:'壁牌',
-    menuBtn:'メニュー',
-    tenpaiLabel:'テンパイ — 待ち:',
-    ronTimerLabel:'ロン受付:',
-    seconds:'秒',
-    // game messages
-    canTsumo:'ツモ和了できます！',
-    tsumoWin:'ツモ和了！おめでとう🎉',
-    ronWin:'ロン和了！おめでとう🎉',
-    exhaustedDraw:'流局（引き分け）',
-    canRon:'ロンできます！',
-    yourTurn:'あなたのターン',
-    winsByTsumo:' がツモ和了！',
-    winsByRon:' がロン和了！',
-    discardedCanRon:' — ロンできます',
-    // seat name components
-    youParen:'(あなた)',
-    // action buttons
-    tsumoBtn:'TSUMO ツモ', ronBtn:'RON ロン',
-    // login alerts
-    loginRequired:'ログインが必要です。ログイン後にお試しください。',
-    loginRequiredOnline:'オンライン対戦にはログインが必要です。',
+    modeSolo:'1人プレイ', modeVsAI:'vs CPU', modeFriends:'フレンドと遊ぶ', modeOnline:'オンライン対戦',
+    soloTitle:'プレイ人数を選択', npSuffix:'人打ち', soloNote:'あなた + CPU（東風戦・全4局）', backBtn:'← 戻る',
+    onlineTitle:'オンライン対戦', createRoom:'ルームを作成', orSep:'または', joinRoomTitle:'ルームに参加', joinBtn:'参加する',
+    onlineNote:'あなた + フレンド1人 + 残りはCPU',
+    creating:'作成中...', enterCode:'6文字のルームコードを入力してください', searching:'検索中...',
+    roomCodeLabel:'ルームコード', roomCodeHint:'フレンドにこのコードを教えてください（タップでコピー）',
+    copied:'コピーしました', waitingSeat:'待機中...', youSuffix:' (あなた)', playerDefault:'プレイヤー',
+    startGame:'ゲーム開始', leaveBtn:'退出',
+    lobbyReady:'フレンドが参加しました — ゲーム開始できます', lobbyWaitGuest:'フレンドの参加を待っています...',
+    lobbyWaitHost:'ホストの開始を待っています...',
+    guestLeft:'フレンドが退出しました — CPU が代わりに打ちます', hostLeft:'ホストが退出しました',
+    roundName:'東{n}局 ({n}/{t})', wallLabel:'壁牌:', wallBadge:'壁牌', potLabel:'供託', menuBtn:'メニュー',
+    dealerMark:'親', riichiMark:'立直',
+    tenpaiLabel:'テンパイ — 待ち:', furiten:'（フリテン：ロン不可）', ronTimerLabel:'ロン受付:', seconds:'秒',
+    canTsumo:'ツモ和了できます！', tsumoWin:'ツモ和了！おめでとう🎉', ronWin:'ロン和了！おめでとう🎉',
+    exhaustedDraw:'流局', canRon:'ロンできます！', yourTurn:'あなたの番 — 捨てる牌を2回タップ',
+    riichiAuto:'立直中 — ツモ切りします', pickRiichi:'立直: 光っている牌から捨て牌を選択',
+    winsByTsumo:' がツモ和了', winsByRon:' がロン和了', discardedCanRon:' — ロンできます',
+    waitingClaim:'他のプレイヤーがロンを検討中...', thinking:'の番...', sending:'送信中...',
+    matchOver:'終局', finalTitle:'最終結果', place_win:'🏆 トップ！', place_loss:'ラス…', place_draw:'お疲れさまでした',
+    han:'翻', pts:'点', dealerBonus:'親×1.5', tenpaiPlayers:'テンパイ', allNoten:'全員ノーテン',
+    tsumoBtn:'TSUMO ツモ', ronBtn:'RON ロン', riichiBtn:'RIICHI 立直', riichiCancel:'立直取消', nextBtn:'次の局', ngBtn:'もう一度',
+    cpuLevel:'CPU の強さ', lvl_easy:'弱い', lvl_normal:'普通', lvl_hard:'強い',
+    lvlDesc_easy:'ほぼ適当に捨てる・立直しない', lvlDesc_normal:'向聴数を進める・テンパイで立直',
+    lvlDesc_hard:'受け入れ枚数まで計算・立直者には安全牌でオリる',
   },
   en:{
-    // screen-mode
     pageTitle:'MAHJONG', modeTitle:'Select Mode',
-    modeSolo:'Solo Play',
-    modeVsAI:'vs AI',
-    modeFriends:'Play with Friends',
-    modeOnline:'Online',
-    // screen-solo
-    soloTitle:'Select Players',
-    npSuffix:'P',
-    soloNote:'You + AI battle',
-    backBtn:'← Back',
-    // screen-online
-    onlineTitle:'Online Battle',
-    createRoom:'Create Room',
-    orSep:'or',
-    joinRoomTitle:'Join Room',
-    joinBtn:'Join',
-    // online errors
-    creating:'Creating...',
-    createFailed:'Failed to create room',
-    enterCode:'Enter a 6-character room code',
-    searching:'Searching...',
-    roomNotFound:'Room not found',
-    roomFull:'Room is full',
-    // screen-lobby
-    roomCodeLabel:'Room Code',
-    roomCodeHint:'Share this code with your friends',
-    inviteFriends:'Invite Friends',
-    copyCode:'Copy Code',
-    copied:'Copied!',
-    waitingSeat:'Waiting...',
-    youSuffix:' (you)',
-    startGame:'Start Game',
-    leaveBtn:'Leave',
-    // lobby messages
-    lobbyReady:' players joined — ready to start',
-    lobbyNeed1:' players — need ',
-    lobbyNeed2:' more',
-    lobbyWaitHost:' players — waiting for host...',
-    // screen-game
-    roundLabel:'East Round 1',
-    wallLabel:'Wall:',
-    wallBadge:'Wall',
-    menuBtn:'Menu',
-    tenpaiLabel:'Tenpai — Waiting:',
-    ronTimerLabel:'Ron claim:',
-    seconds:'s',
-    // game messages
-    canTsumo:'Can win by Tsumo!',
-    tsumoWin:'Tsumo win! Congratulations 🎉',
-    ronWin:'Ron win! Congratulations 🎉',
-    exhaustedDraw:'Exhausted draw',
-    canRon:'You can Ron!',
-    yourTurn:'Your turn',
-    winsByTsumo:' wins by Tsumo!',
-    winsByRon:' wins by Ron!',
-    discardedCanRon:' — you can Ron',
-    // seat name components
-    youParen:'(you)',
-    // action buttons
-    tsumoBtn:'TSUMO', ronBtn:'RON',
-    // login alerts
-    loginRequired:'Login required. Please log in and try again.',
-    loginRequiredOnline:'Online play requires login.',
+    modeSolo:'Solo Play', modeVsAI:'vs CPU', modeFriends:'Play with a Friend', modeOnline:'Online',
+    soloTitle:'Select Players', npSuffix:'P', soloNote:'You + CPU (East round, 4 hands)', backBtn:'← Back',
+    onlineTitle:'Online Battle', createRoom:'Create Room', orSep:'or', joinRoomTitle:'Join Room', joinBtn:'Join',
+    onlineNote:'You + 1 friend, the other seats are CPU',
+    creating:'Creating...', enterCode:'Enter a 6-character room code', searching:'Searching...',
+    roomCodeLabel:'Room Code', roomCodeHint:'Share this code with your friend (tap to copy)',
+    copied:'Copied', waitingSeat:'Waiting...', youSuffix:' (you)', playerDefault:'Player',
+    startGame:'Start Game', leaveBtn:'Leave',
+    lobbyReady:'Your friend joined — ready to start', lobbyWaitGuest:'Waiting for your friend to join...',
+    lobbyWaitHost:'Waiting for the host to start...',
+    guestLeft:'Your friend left — a CPU takes over the seat', hostLeft:'The host left the game',
+    roundName:'East {n} ({n}/{t})', wallLabel:'Wall:', wallBadge:'Wall', potLabel:'Pot', menuBtn:'Menu',
+    dealerMark:'Dealer', riichiMark:'Riichi',
+    tenpaiLabel:'Tenpai — Waiting:', furiten:'(furiten: no ron)', ronTimerLabel:'Ron claim:', seconds:'s',
+    canTsumo:'You can win by Tsumo!', tsumoWin:'Tsumo win! Congratulations 🎉', ronWin:'Ron win! Congratulations 🎉',
+    exhaustedDraw:'Exhaustive draw', canRon:'You can Ron!', yourTurn:'Your turn — tap a tile twice to discard',
+    riichiAuto:'Riichi — discarding the drawn tile', pickRiichi:'Riichi: choose one of the highlighted tiles',
+    winsByTsumo:' wins by Tsumo', winsByRon:' wins by Ron', discardedCanRon:' — you can Ron',
+    waitingClaim:'Another player is deciding on Ron...', thinking:'is thinking...', sending:'Sending...',
+    matchOver:'Game over', finalTitle:'Final standings', place_win:'🏆 1st place!', place_loss:'Last place...', place_draw:'Good game',
+    han:' han', pts:' pts', dealerBonus:'dealer ×1.5', tenpaiPlayers:'Tenpai', allNoten:'Nobody tenpai',
+    tsumoBtn:'TSUMO', ronBtn:'RON', riichiBtn:'RIICHI', riichiCancel:'Cancel riichi', nextBtn:'Next hand', ngBtn:'Play again',
+    cpuLevel:'CPU strength', lvl_easy:'Easy', lvl_normal:'Normal', lvl_hard:'Hard',
+    lvlDesc_easy:'Near-random discards, never riichi', lvlDesc_normal:'Minimises shanten, riichi when tenpai',
+    lvlDesc_hard:'Counts tile acceptance, folds with safe tiles vs riichi',
   }
 };
-function T(k){return(LANG[lang]||LANG.ja)[k]||k;}
+function T(k){return(LANG[lang]||LANG.ja)[k]||LANG.ja[k]||k;}
 
 function applyLang(){
-  // toggle button label
-  document.getElementById('lang-btn').textContent=lang==='ja'?'EN':'JA';
+  document.documentElement.lang=lang;
   document.getElementById('mj-h1').textContent=T('pageTitle');
-
-  // screen-mode
+  document.title=(lang==='en'?'Mahjong':'麻雀')+' | ARCADE';
   document.querySelector('#screen-mode h2').textContent=T('modeTitle');
   document.querySelector('#btn-mode-solo .mode-title').textContent=T('modeSolo');
   document.querySelector('#btn-mode-solo .mode-desc').textContent=T('modeVsAI');
   document.querySelector('#btn-mode-online .mode-title').textContent=T('modeFriends');
   document.querySelector('#btn-mode-online .mode-desc').textContent=T('modeOnline');
-
-  // screen-solo
   document.querySelector('#screen-solo h2').textContent=T('soloTitle');
-  document.querySelectorAll('#screen-solo .np-btn span').forEach(sp=>sp.textContent=T('npSuffix'));
-  document.querySelector('#screen-solo .setup-note').textContent=T('soloNote');
+  document.querySelectorAll('.np-btn span').forEach(sp=>sp.textContent=T('npSuffix'));
+  document.getElementById('solo-note').textContent=T('soloNote');
   document.getElementById('back-solo').textContent=T('backBtn');
-
-  // screen-online
   document.querySelector('#screen-online h2').textContent=T('onlineTitle');
-  const onlineCardTitles=document.querySelectorAll('#screen-online .online-card-title');
-  if(onlineCardTitles[0])onlineCardTitles[0].textContent=T('createRoom');
-  if(onlineCardTitles[1])onlineCardTitles[1].textContent=T('joinRoomTitle');
-  document.querySelectorAll('#screen-online .np-btn span').forEach(sp=>sp.textContent=T('npSuffix'));
+  const oct=document.querySelectorAll('#screen-online .online-card-title');
+  oct[0].textContent=T('createRoom');oct[1].textContent=T('joinRoomTitle');
+  document.getElementById('online-note').textContent=T('onlineNote');
   document.querySelector('.online-sep').textContent=T('orSep');
   document.getElementById('btn-join-room').textContent=T('joinBtn');
   document.getElementById('back-online').textContent=T('backBtn');
-
-  // screen-lobby
   document.querySelector('.lobby-code-label').textContent=T('roomCodeLabel');
   document.querySelector('.lobby-code-hint').textContent=T('roomCodeHint');
-  document.getElementById('lobby-friends-title').textContent=T('inviteFriends');
   document.getElementById('btn-start-game').textContent=T('startGame');
   document.getElementById('btn-leave').textContent=T('leaveBtn');
-  // update any visible copy-code buttons (not mid-copy)
-  document.querySelectorAll('.lf-copy-btn').forEach(btn=>{
-    const copiedText=LANG.ja.copied;const copiedTextEn=LANG.en.copied;
-    if(btn.textContent!==copiedText&&btn.textContent!==copiedTextEn)btn.textContent=T('copyCode');
-  });
-  // re-render lobby seats (to update "waiting" / "(you)" text) if in lobby
-  if(document.getElementById('screen-lobby').style.display!=='none'&&roomId){
-    const order=turnOrder(numPlayers);
-    const seats=document.getElementById('lobby-seats');seats.innerHTML='';
-    order.forEach(p=>{
-      const info=roomSeats[p];
-      const div=document.createElement('div');div.className='lobby-seat';
-      const isMe=info&&me&&info.id===me.id;
-      div.innerHTML=`<span class="seat-badge">${seatLabel(p)}</span>`+
-        (info?`<span class="seat-name ${isMe?'seat-you':''}">${info.name}${isMe?T('youSuffix'):''}</span>`
-             :`<span class="seat-empty">${T('waitingSeat')}</span>`);
-      seats.appendChild(div);
-    });
-  }
-
-  // screen-game: wall label in topbar
-  const wallSpan=document.getElementById('wall-label-span');
-  if(wallSpan){
-    const wallNum=document.getElementById('wall-num');
-    wallSpan.innerHTML='';
-    wallSpan.appendChild(document.createTextNode(T('wallLabel')+' '));
-    wallSpan.appendChild(wallNum);
-  }
-  document.getElementById('round-lbl').textContent=T('roundLabel');
-  document.getElementById('round-badge').textContent=T('roundLabel');
-  const wallBadgeLbl=document.getElementById('wall-badge-lbl');
-  if(wallBadgeLbl)wallBadgeLbl.textContent=T('wallBadge');
+  const wallSpan=document.getElementById('wall-label-span'),wallNum=document.getElementById('wall-num');
+  wallSpan.innerHTML='';wallSpan.appendChild(document.createTextNode(T('wallLabel')+' '));wallSpan.appendChild(wallNum);
+  document.getElementById('wall-badge-lbl').textContent=T('wallBadge');
   document.getElementById('btn-tsumo').textContent=T('tsumoBtn');
   document.getElementById('btn-ron').textContent=T('ronBtn');
+  document.getElementById('btn-next').textContent=T('nextBtn');
+  document.getElementById('btn-ng').textContent=T('ngBtn');
   document.getElementById('btn-menu').textContent=T('menuBtn');
+  renderDiffSlots();
+  if(curScreen()==='screen-lobby')renderLobby();
+  if(curScreen()==='screen-game'&&G&&G.hands)render();
 }
 
-let lang=localStorage.getItem('lang')||'ja';
-document.getElementById('lang-btn').addEventListener('click',()=>{
-  lang=lang==='ja'?'en':'ja';
-  localStorage.setItem('lang',lang);
-  applyLang();
+let lang=GAMEKIT.lang();
+GAMEKIT.langButton(l=>{lang=l;applyLang();});
+GAMEKIT.help({
+  ja:`<h3>遊び方</h3>
+<p>手牌13枚＋ツモ1枚で <b>4面子1雀頭</b>（または <b>七対子</b>）を作れば和了。鳴き（ポン・チー・カン）はありません。捨てる牌は <b>2回タップ</b>。</p>
+<ul><li><b>ツモ</b>: 自分で引いて完成</li><li><b>ロン</b>: 他家の捨て牌で完成（自分の捨て牌に待ち牌があると <b>フリテン</b> でロン不可）</li>
+<li><b>立直</b>: テンパイで1000点を供託して宣言。以後はツモ切りのみ、和了で1翻＋供託を獲得</li></ul>
+<h3>役（簡易ルール：役なしでも和了可）</h3>
+<table><tr><td>和了（基本）</td><td>1翻</td></tr><tr><td>立直 / 門前清自摸和 / 断么九</td><td>各1翻</td></tr>
+<tr><td>役牌（三元牌・場風東・自風の刻子）</td><td>各1翻</td></tr><tr><td>七対子 / 対々和</td><td>2翻</td></tr>
+<tr><td>混一色</td><td>3翻</td></tr><tr><td>清一色</td><td>6翻</td></tr></table>
+<p>点数（ロン）: 1翻1500 / 2翻2900 / 3翻5800 / 4-5翻8000 / 6-7翻12000 / 8翻以上16000〜。親は1.5倍。ツモは他家で等分。ドラ・符計算はありません。</p>
+<h3>対局</h3>
+<p>東風戦（全4局、親は毎局交代）。流局時はテンパイ者がノーテン者から計3000点。誰かが0点未満で終了。最終順位で1位なら勝ち。</p>
+<p><b>CPUの強さ</b>: 弱い＝ほぼ適当 / 普通＝向聴数優先 / 強い＝受け入れ最大化＋立直者への安全牌オリ。</p>
+<p><b>オンライン</b>: ホストとフレンドの2人＋CPU。フレンドは西家に座ります。</p>`,
+  en:`<h3>How to play</h3>
+<p>Complete your 13 tiles + 1 draw into <b>4 sets and a pair</b> (or <b>seven pairs</b>). There are no calls (pon/chi/kan). <b>Tap a tile twice</b> to discard it.</p>
+<ul><li><b>Tsumo</b>: win on your own draw</li><li><b>Ron</b>: win on someone else's discard (not allowed while <b>furiten</b> — a wait is in your own discards)</li>
+<li><b>Riichi</b>: when tenpai, put 1000 in the pot and declare. You then only discard drawn tiles; a win adds 1 han and takes the pot</li></ul>
+<h3>Yaku (simplified: a hand without yaku may still win)</h3>
+<table><tr><td>Win (base)</td><td>1 han</td></tr><tr><td>Riichi / Menzen Tsumo / All Simples</td><td>1 han each</td></tr>
+<tr><td>Dragon, round wind East or seat wind triplet</td><td>1 han each</td></tr><tr><td>Seven Pairs / All Triplets</td><td>2 han</td></tr>
+<tr><td>Half Flush</td><td>3 han</td></tr><tr><td>Full Flush</td><td>6 han</td></tr></table>
+<p>Ron points: 1 han 1500 / 2: 2900 / 3: 5800 / 4-5: 8000 / 6-7: 12000 / 8+: 16000+. Dealer ×1.5. Tsumo is split between the others. No dora or fu.</p>
+<h3>Match</h3>
+<p>East round, 4 hands (the dealer rotates). On an exhaustive draw tenpai players receive 3000 in total from the others. The match also ends if anyone drops below 0. Finishing 1st counts as a win.</p>
+<p><b>CPU strength</b>: Easy = near random / Normal = minimises shanten / Hard = maximises tile acceptance and folds with safe tiles against riichi.</p>
+<p><b>Online</b>: you and one friend, the other seats are CPU. Your friend sits West.</p>`
 });
+GAMEKIT.rating('mahjong',{mount:'#rating-slot'});
 applyLang();
 
 (function(){
   let _started=false;
   function _init(){
     if(_started)return;_started=true;
-    if(typeof SND!=='undefined'){SND.createBtn();SND.startBGM('title');}
+    if(typeof SND!=='undefined'){SND.createBtn();if(curScreen()!=='screen-game')SND.startBGM('title');}
   }
   document.addEventListener('click',_init,{once:true});
   document.addEventListener('keydown',_init,{once:true});

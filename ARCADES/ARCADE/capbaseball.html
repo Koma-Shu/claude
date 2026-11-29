@@ -7,15 +7,16 @@
 <title>CAP BASEBALL</title>
 <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
+<script src="../../gamekit.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 body{background:#0d0d1a;min-height:100vh;font-family:'Courier New',monospace;color:#eee;display:flex;flex-direction:column;align-items:center;user-select:none;-webkit-user-select:none;}
-#lang-btn{position:fixed;top:12px;left:12px;background:#1e1e2e;border:1px solid #444;border-radius:6px;color:#888;font-family:'Courier New',monospace;font-size:.7rem;padding:5px 10px;cursor:pointer;z-index:200;}
 #back-btn{position:fixed;top:12px;right:12px;background:#1e1e2e;border:1px solid #444;border-radius:6px;color:#888;font-family:'Courier New',monospace;font-size:.7rem;padding:5px 10px;cursor:pointer;z-index:200;text-decoration:none;}
-#help-btn{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#1e1e2e;border:1px solid #444;border-radius:6px;color:#888;font-family:'Courier New',monospace;font-size:.7rem;padding:5px 10px;cursor:pointer;z-index:200;}
 
 /* ── SETUP ── */
-#screen-setup{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:24px;padding:80px 16px 40px;}
+#screen-setup{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:24px;padding:64px 16px 120px;width:100%;}
+.diff-desc{font-size:.6rem;color:#666;letter-spacing:1px;margin-top:10px;line-height:1.6;min-height:1.6em;}
+#rating-slot{width:100%;max-width:400px;}
 .s-title{font-size:1.5rem;letter-spacing:8px;color:#ff6633;text-shadow:0 0 20px rgba(255,102,51,.5);}
 .s-section{background:#13131f;border:1px solid #2a2a3a;border-radius:10px;padding:18px 22px;width:100%;max-width:400px;}
 .s-lbl{font-size:.55rem;letter-spacing:4px;color:#555;margin-bottom:12px;}
@@ -27,7 +28,8 @@ body{background:#0d0d1a;min-height:100vh;font-family:'Courier New',monospace;col
 #go-btn:hover{opacity:.85;}
 
 /* ── GAME ── */
-#screen-game{display:none;flex-direction:column;align-items:center;width:100%;max-width:520px;padding:58px 8px 16px;}
+#screen-game{display:none;flex-direction:column;align-items:center;width:100%;max-width:520px;padding:52px 8px 120px;}
+#diff-tag{font-size:.5rem;letter-spacing:2px;color:#555;align-self:flex-start;margin:0 0 4px 2px;}
 #scoreboard{width:100%;background:#13131f;border:1px solid #1e1e2e;border-radius:8px;padding:8px 10px;font-size:.58rem;letter-spacing:1px;margin-bottom:6px;}
 .sb-row{display:flex;align-items:center;gap:2px;}
 .sb-name{width:42px;color:#555;font-size:.56rem;}
@@ -38,7 +40,7 @@ body{background:#0d0d1a;min-height:100vh;font-family:'Courier New',monospace;col
 .sb-cpu{color:#ff6633;}
 .sb-tot{font-weight:bold;color:#ffd700;width:26px;text-align:center;}
 
-#gc{border-radius:10px;border:1px solid #222;width:100%;max-width:500px;display:block;cursor:crosshair;touch-action:manipulation;}
+#gc{border-radius:10px;border:1px solid #222;width:100%;max-width:500px;display:block;cursor:crosshair;touch-action:none;}
 
 /* Count HUD */
 #count-hud{display:flex;justify-content:space-between;align-items:center;width:100%;padding:5px 6px 3px;gap:4px;}
@@ -77,6 +79,8 @@ body{background:#0d0d1a;min-height:100vh;font-family:'Courier New',monospace;col
 #batter-ui{display:none;justify-content:center;gap:10px;width:100%;margin-top:6px;}
 #take-btn{background:#1e1e2e;border:1px solid #444;border-radius:8px;color:#888;font-family:'Courier New',monospace;font-size:.85rem;letter-spacing:3px;padding:11px 28px;cursor:pointer;transition:all .1s;}
 #take-btn:hover{border-color:#666;color:#bbb;}
+#swing-btn{background:linear-gradient(135deg,#00d4aa,#008f73);border:none;border-radius:8px;color:#0d0d1a;font-family:'Courier New',monospace;font-size:.85rem;font-weight:bold;letter-spacing:3px;padding:11px 28px;cursor:pointer;touch-action:manipulation;}
+#swing-btn:active{opacity:.8;}
 
 /* Overlays */
 .ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:100;}
@@ -89,19 +93,10 @@ body{background:#0d0d1a;min-height:100vh;font-family:'Courier New',monospace;col
 #pass-ov .pass-t{font-size:1.1rem;letter-spacing:4px;color:#ffd700;}
 #pass-ov .pass-s{font-size:.75rem;color:#555;letter-spacing:2px;text-align:center;}
 #pass-ov .pass-btn{background:linear-gradient(135deg,#ffd700,#aa8800);border:none;border-radius:8px;color:#000;font-family:'Courier New',monospace;font-size:.88rem;letter-spacing:3px;padding:12px 32px;cursor:pointer;font-weight:bold;}
-#help-ov{background:rgba(0,0,0,.92);padding:20px;overflow-y:auto;}
-#help-ov .help-box{background:#13131f;border:1px solid #2a2a3a;border-radius:12px;padding:24px 28px;max-width:460px;width:100%;max-height:80vh;overflow-y:auto;}
-#help-ov h2{font-size:1rem;letter-spacing:4px;color:#ff6633;margin-bottom:16px;text-align:center;}
-#help-ov h3{font-size:.72rem;letter-spacing:3px;color:#ffd700;margin:14px 0 6px;}
-#help-ov p,#help-ov li{font-size:.72rem;color:#888;line-height:1.8;margin:2px 0;}
-#help-ov ul{padding-left:16px;}
-#help-ov .close-btn{margin-top:16px;background:#1e1e2e;border:1px solid #444;border-radius:8px;color:#888;font-family:'Courier New',monospace;font-size:.8rem;padding:10px 28px;cursor:pointer;}
 </style>
 </head>
 <body>
-<button id="lang-btn">EN</button>
 <a href="arcade.html" id="back-btn">← ARCADE</a>
-<button id="help-btn">? HELP</button>
 
 <!-- SETUP -->
 <div id="screen-setup">
@@ -123,11 +118,22 @@ body{background:#0d0d1a;min-height:100vh;font-family:'Courier New',monospace;col
       <button class="sel" data-inn="9">9</button>
     </div>
   </div>
+  <div class="s-section" id="sec-diff">
+    <div class="s-lbl" id="lbl-diff">CPU LEVEL</div>
+    <div class="btn-row">
+      <button class="sel" data-diff="easy" id="btn-easy">EASY</button>
+      <button class="sel" data-diff="normal" id="btn-normal">NORMAL</button>
+      <button class="sel" data-diff="hard" id="btn-hard">HARD</button>
+    </div>
+    <div class="diff-desc" id="diff-desc"></div>
+  </div>
   <button id="go-btn">▶ PLAY</button>
+  <div id="rating-slot"></div>
 </div>
 
 <!-- GAME -->
 <div id="screen-game">
+  <div id="diff-tag"></div>
   <div id="scoreboard"></div>
   <canvas id="gc" width="500" height="300"></canvas>
   <div id="count-hud">
@@ -156,7 +162,8 @@ body{background:#0d0d1a;min-height:100vh;font-family:'Courier New',monospace;col
 
   <!-- Batter take button -->
   <div id="batter-ui">
-    <button id="take-btn" id="take-btn">見逃す</button>
+    <button id="swing-btn">スイング</button>
+    <button id="take-btn">見逃す</button>
   </div>
 </div>
 
@@ -174,10 +181,6 @@ body{background:#0d0d1a;min-height:100vh;font-family:'Courier New',monospace;col
   <button class="pass-btn" id="pass-btn"></button>
 </div>
 
-<!-- Help overlay -->
-<div class="ov hidden" id="help-ov">
-  <div class="help-box" id="help-box"></div>
-</div>
 
 <script>
 // ──────────────────────────────────────────
@@ -190,8 +193,11 @@ const LANG={
     top:'表', bot:'裏', you:'YOU', cpu:'CPU', tot:'計',
     lbl_b:'ボール', lbl_s:'ストライク', lbl_o:'アウト', lbl_inn:'イニング',
     pzLbl:'コースを選択', ptLbl:'球種を選択',
-    throw:'投げる！', take:'見逃す',
-    swing_hint:'カーソルで狙いを定めてクリック！',
+    throw:'投げる！', take:'見逃す', swing:'スイング',
+    swing_hint:'狙うコースをタップ／クリックでスイング！',
+    diff:'CPUレベル', easy:'かんたん', normal:'ふつう', hard:'むずかしい',
+    diff_desc:{easy:'遅い球・変化小さめ／CPU打者は打ち損じ多め', normal:'標準の球速と変化／CPU打者はそこそこ', hard:'速い球・大きな変化と緩急／CPU打者は鋭い'},
+    run_sfx:'点', walkoff:'サヨナラ！',
     rHR:'🎉 ホームラン！', r3b:'🔥 3塁打！', r2b:'⚡ 2塁打！', r1b:'✅ ヒット！',
     rFoul:'ファール', rMiss:'空振り！', rStr:'見逃しストライク', rBall:'ボール', rWalk:'四球！', rOut:'アウト！',
     threeOuts:'3アウト！チェンジ',
@@ -215,9 +221,9 @@ const LANG={
     ],
     help_bat_h:'【攻撃】バッター',
     help_bat:[
-      'マウス（またはタッチ）でカーソルを振るコースに合わせる',
-      'クリック（またはタップ）でスイング！タイミングが命',
-      'ボール球は「見逃す」でボールカウントを稼ごう',
+      '振りたいコースをクリック（スマホはタップ）した瞬間にスイング！タイミングが命',
+      'マウス移動・矢印キーで狙いを合わせ、スペース／Enter／「スイング」ボタンでも振れる',
+      'ボール球は「見逃す」（または何もしない）でボールカウントを稼ごう',
       'バッターからキャップは白く見える（球種は自分で読め！）',
     ],
     help_tip_h:'【タイミングリング】',
@@ -231,6 +237,13 @@ const LANG={
       'ストライクゾーン（白枠内）への投球を見逃すとストライク',
       '3ストライクでアウト、4ボールで四球（ランナー出塁）',
       '3アウトでチェンジ（攻守交代）',
+      '最終回、後攻が勝っていれば裏は行わず、裏に逆転したらサヨナラで終了',
+    ],
+    help_diff_h:'【CPUレベル】',
+    help_diff:[
+      'かんたん：CPUの球が遅く変化も小さい。CPU打者は打ち損じが多い',
+      'ふつう：標準',
+      'むずかしい：球が速く緩急と大きな変化。CPU打者はよく見てよく打つ',
     ],
     close:'閉じる', bases:'塁',
   },
@@ -240,8 +253,11 @@ const LANG={
     top:'▲', bot:'▼', you:'YOU', cpu:'CPU', tot:'R',
     lbl_b:'BALL', lbl_s:'STRIKE', lbl_o:'OUT', lbl_inn:'INNING',
     pzLbl:'Select location', ptLbl:'Select pitch',
-    throw:'THROW!', take:'TAKE',
-    swing_hint:'Aim cursor & click to swing!',
+    throw:'THROW!', take:'TAKE', swing:'SWING',
+    swing_hint:'Tap / click where you aim to swing!',
+    diff:'CPU LEVEL', easy:'EASY', normal:'NORMAL', hard:'HARD',
+    diff_desc:{easy:'Slow pitches, small breaks / CPU batter misses a lot', normal:'Standard speed and break / average CPU batter', hard:'Fast pitches, big breaks, changing speeds / sharp CPU batter'},
+    run_sfx:'R', walkoff:'WALK-OFF!',
     rHR:'🎉 HOME RUN!', r3b:'🔥 TRIPLE!', r2b:'⚡ DOUBLE!', r1b:'✅ SINGLE!',
     rFoul:'FOUL', rMiss:'SWING & MISS!', rStr:'CALLED STRIKE', rBall:'BALL', rWalk:'WALK!', rOut:'OUT!',
     threeOuts:'3 Outs! Change sides',
@@ -265,9 +281,9 @@ const LANG={
     ],
     help_bat_h:'BATTING (Offense)',
     help_bat:[
-      'Move your cursor (or touch) to aim at a zone',
-      'Click (or tap) to swing — timing is everything!',
-      'Press "TAKE" on ball pitches to earn a walk',
+      'Click (or tap on phones) the zone you aim at — you swing that instant. Timing is everything!',
+      'You can also aim with the mouse / arrow keys and swing with Space, Enter or the SWING button',
+      'Press "TAKE" (or just let it go) on ball pitches to earn a walk',
       'The cap appears white — read the break yourself!',
     ],
     help_tip_h:'TIMING RING',
@@ -281,14 +297,25 @@ const LANG={
       'Looking at a strike (in the white box) = called strike',
       '3 strikes = out, 4 balls = walk (runner advances)',
       '3 outs = side change (half-inning over)',
+      'Final inning: if the home side leads after the top, the bottom is skipped; taking the lead in the bottom ends it (walk-off)',
+    ],
+    help_diff_h:'CPU LEVEL',
+    help_diff:[
+      'EASY: slow CPU pitches with small breaks; CPU batter misses a lot',
+      'NORMAL: standard',
+      'HARD: fast pitches, big breaks and changing speeds; sharp CPU batter',
     ],
     close:'CLOSE', bases:'',
   }
 };
-let lang=localStorage.getItem('lang')||'ja';
+let lang=(window.GAMEKIT?GAMEKIT.lang():(localStorage.getItem('lang')==='en'?'en':'ja'));
 function T(k,...a){const v=(LANG[lang]||LANG.ja)[k]||(LANG.ja)[k]||k;return typeof v==='function'?v(...a):v;}
 function applyLang(){
-  document.getElementById('lang-btn').textContent=lang==='ja'?'EN':'JA';
+  document.getElementById('lbl-diff').textContent=T('diff');
+  ['easy','normal','hard'].forEach(d=>{document.getElementById('btn-'+d).textContent=T(d);});
+  document.getElementById('diff-desc').textContent=T('diff_desc')[DIFF]||'';
+  document.getElementById('diff-tag').textContent=MODE==='1p'?(T('diff')+': '+T(DIFF)):'';
+  document.getElementById('swing-btn').textContent=T('swing');
   document.getElementById('lbl-mode').textContent=T('mode');
   document.getElementById('lbl-inn').textContent=T('inn');
   document.getElementById('go-btn').textContent=T('play');
@@ -303,10 +330,21 @@ function applyLang(){
   document.getElementById('take-btn').textContent=T('take');
   document.documentElement.lang=lang;
 }
-document.getElementById('lang-btn').addEventListener('click',()=>{
-  lang=lang==='ja'?'en':'ja'; localStorage.setItem('lang',lang);
+function onLang(l){
+  lang=l==='en'?'en':'ja';
   applyLang(); renderSB(); renderInn(); buildPitcherGrid();
-});
+  if(phase==='pitcher') updatePitcherCanvas();
+  else if(phase!=='batter_anim') drawField(0,0,0,true);
+  if(phase==='batter_wait') flash(T('swing_hint'),'#888');
+}
+function helpHTML(l){
+  const L=LANG[l], arr=(k)=>(L[k]||[]).map(x=>`<li>${x}</li>`).join('');
+  return `<h3>${L.help_pitch_h}</h3><ul>${arr('help_pitch')}</ul>
+    <h3>${L.help_bat_h}</h3><ul>${arr('help_bat')}</ul>
+    <h3>${L.help_tip_h}</h3><ul>${arr('help_tip')}</ul>
+    <h3>${L.help_result_h}</h3><ul>${arr('help_result')}</ul>
+    <h3>${L.help_diff_h}</h3><ul>${arr('help_diff')}</ul>`;
+}
 
 // ──────────────────────────────────────────
 // Game constants
@@ -333,6 +371,18 @@ const PITCHES={
 const PT_KEYS=Object.keys(PITCHES);
 const PT_COLORS={straight:'#ff9966',curve:'#66aaff',slider:'#ff66aa',fork:'#66ff99',sinker:'#ffcc44'};
 
+// Difficulty (1P only). spd: CPU pitch speed multiplier, vari: random speed variation (±),
+// brk: visible break amount, ballRate: CPU pitches outside the zone, brkRate: CPU breaking-ball mix,
+// take/chase: CPU batter discipline, acc: CPU exact-zone rate, near: CPU ±1-zone rate, spread: CPU timing spread.
+const DIFFS={
+  easy:  {spd:.78,vari:0,  brk:.35,ballRate:.22,brkRate:.30,take:.90,acc:.22,near:.40,spread:.66},
+  normal:{spd:1,  vari:.05,brk:.65,ballRate:.28,brkRate:.60,take:.93,acc:.35,near:.35,spread:.52},
+  hard:  {spd:1.2,vari:.13,brk:1,  ballRate:.33,brkRate:.80,take:.96,acc:.52,near:.33,spread:.36},
+};
+const DIFF_KEY='capbaseball_diff';
+let DIFF=(()=>{try{const v=localStorage.getItem(DIFF_KEY);return DIFFS[v]?v:'normal';}catch(_){return 'normal';}})();
+function D(){return MODE==='1p'?DIFFS[DIFF]:DIFFS.normal;}
+
 // ──────────────────────────────────────────
 // State
 // ──────────────────────────────────────────
@@ -342,7 +392,10 @@ let balls=0,strikes=0,outs=0;
 let runners=[false,false,false];
 let innScore=0;
 let scores={a:Array(9).fill(null),b:Array(9).fill(null)};
-let phase='idle'; // idle|pitcher|batter_wait|batter_anim|result|over
+let phase='idle'; // idle|pitcher|cpu_pitch|batter_wait|batter_anim|result|over
+let cpuSwingAt=-1;       // CPU batter: progress at which it swings (-1 = take)
+let pitchSpeedMul=1;     // speed multiplier of the pitch in flight
+let tracked=false;       // TRACK.result sent for this game
 
 let selZone=-1;          // pitcher selected zone
 let selPT='straight';    // pitcher selected pitch type
@@ -582,8 +635,8 @@ function drawScoreBox(){
   ctx.save();
   ctx.fillStyle='rgba(0,0,0,.55)';
   ctx.beginPath(); ctx.roundRect(8,8,100,46,5); ctx.fill();
-  const ya=scores.a.reduce((s,v)=>s+(v||0),0);
-  const yb=scores.b.reduce((s,v)=>s+(v||0),0);
+  const ya=total('a')+(half===0&&phase!=='over'?innScore:0);
+  const yb=total('b')+(half===1&&phase!=='over'?innScore:0);
   const nameA=MODE==='2p'?'P1':T('you'), nameB=MODE==='2p'?'P2':T('cpu');
   ctx.font='bold 11px Courier New'; ctx.textAlign='left';
   ctx.fillStyle='#00d4aa'; ctx.fillText(nameA+': '+ya,14,26);
@@ -591,7 +644,7 @@ function drawScoreBox(){
   // Current inning run
   if(innScore>0){
     ctx.fillStyle='rgba(255,215,0,.8)'; ctx.font='10px Courier New';
-    ctx.fillText('+'+innScore+'点',68,26);
+    ctx.fillText('+'+innScore+T('run_sfx'),68,half===0?26:44);
   }
   ctx.restore();
 }
@@ -616,8 +669,11 @@ function startPitchAnim(zone,pt,onArrive){
   cancelAnim();
   const p=PITCHES[pt];
   const actual=clampPos(zonePos(zone));
-  pitchActualPos=actual; pitchApparentPos=actual;
-  animDur=900/p.spd;
+  // Breaking balls first head for an "apparent" spot, then break late toward the real target.
+  const bk=D().brk;
+  const apparent=clampPos({x:actual.x+p.aC*ZW*bk*.5,y:actual.y+p.aR*ZH*bk*.5});
+  pitchActualPos=actual; pitchApparentPos=apparent;
+  animDur=900/(p.spd*(pitchSpeedMul||1));
   animStart=performance.now();
   capAngle=0; capT=0;
   let arrived=false;
@@ -625,8 +681,12 @@ function startPitchAnim(zone,pt,onArrive){
   function step(now){
     capT=Math.min((now-animStart)/animDur,1);
     const s=ease(capT);
-    const px=lerp(CAP_START.x,actual.x,s);
-    const py=lerp(CAP_START.y,actual.y,s);
+    const bt=capT<BREAK_T?0:(capT-BREAK_T)/(1-BREAK_T);
+    const bp=bt*bt*(3-2*bt);
+    const tx=lerp(apparent.x,actual.x,bp), ty=lerp(apparent.y,actual.y,bp);
+    const px=lerp(CAP_START.x,tx,s);
+    const py=lerp(CAP_START.y,ty,s);
+    if(cpuSwingAt>=0&&swingT<0&&capT>=cpuSwingAt) swingT=cpuSwingAt;
     capAngle+=0.28;
     const axisTilt={straight:0,curve:Math.PI*.18,slider:-Math.PI*.15,fork:Math.PI*.10,sinker:Math.PI*.08}[pt]||0;
     const r=lerp(4,23,ease(capT));
@@ -671,39 +731,48 @@ function nearestZone(x,y){
   }
   return bestD<70?best:-1;
 }
+function isBatPhase(){return phase==='batter_anim'||phase==='batter_wait';}
+function aimAt(e){
+  const {x,y}=canvasXY(e);
+  const z=nearestZone(x,y);
+  if(z>=0) batZone=z;
+  if(phase==='batter_wait') drawField(0,0,0,true);
+}
 canvas.addEventListener('mousemove',e=>{
-  if(phase!=='batter_anim'&&phase!=='batter_wait') return;
-  const {x,y}=canvasXY(e);
-  batZone=nearestZone(x,y);
+  if(!isBatPhase()) return;
+  aimAt(e);
 });
-canvas.addEventListener('touchmove',e=>{
-  if(phase!=='batter_anim'&&phase!=='batter_wait') return;
+// Mouse: press on the zone you aim at = swing at that instant.
+canvas.addEventListener('mousedown',e=>{
+  if(!isBatPhase()||e.button!==0) return;
+  aimAt(e); doSwing();
+});
+// Touch: the tap position is the aim and the touch itself is the swing (no prior hover needed).
+canvas.addEventListener('touchstart',e=>{
+  if(!isBatPhase()) return;
   e.preventDefault();
-  const {x,y}=canvasXY(e);
-  batZone=nearestZone(x,y);
+  aimAt(e); doSwing();
 },{passive:false});
-canvas.addEventListener('click',e=>{
-  if(phase==='batter_anim'||phase==='batter_wait') doSwing();
-});
-canvas.addEventListener('touchend',e=>{
-  if(phase==='batter_anim'||phase==='batter_wait'){e.preventDefault();doSwing();}
+canvas.addEventListener('touchmove',e=>{
+  if(!isBatPhase()) return;
+  e.preventDefault();
+  aimAt(e);
 },{passive:false});
 
 // ──────────────────────────────────────────
 // Game actions
 // ──────────────────────────────────────────
 function doSwing(){
-  if(phase!=='batter_anim'&&phase!=='batter_wait') return;
+  // Before the pitch is released a swing only sets the aim (no accidental strike).
+  if(phase!=='batter_anim') return;
+  if(swingT>=0||swingT===-2) return; // already swung / took
   swingZone=batZone>=0?batZone:4; // default center if no cursor
-  swingT=capT>=0?capT:0.1;
-  if(phase==='batter_wait'){
-    phase='batter_anim'; swingT=0.08;
-    startPitchAnim(pitchZone,pitchPT,(fx,fy)=>resolve(fx,fy));
-  }
-  // If already animating, swingT is set and animation step will catch it
+  swingT=capT;
+  // The animation step catches swingT on its next frame
 }
 function doTake(){
   if(phase!=='batter_anim'&&phase!=='batter_wait') return;
+  if(swingT>=0) return;
   swingT=-2; // deliberate take — let animation finish so batter sees where pitch goes
   if(phase==='batter_wait'){
     phase='batter_anim';
@@ -712,11 +781,28 @@ function doTake(){
   // If already animating, just set flag; animation will resolve naturally at end
 }
 document.getElementById('take-btn').addEventListener('click',doTake);
+document.getElementById('swing-btn').addEventListener('click',doSwing);
+function ovVisible(id){return !document.getElementById(id).classList.contains('hidden');}
 document.addEventListener('keydown',e=>{
+  const tg=e.target&&e.target.tagName;
+  if(tg==='INPUT'||tg==='TEXTAREA') return;
+  if(document.getElementById('screen-game').style.display==='none') return;
   if(e.code==='Space'||e.code==='Enter'){
+    if(ovVisible('pass-ov')){e.preventDefault();document.getElementById('pass-btn').click();return;}
+    if(ovVisible('msg-ov')){e.preventDefault();document.getElementById('ov-btn').click();return;}
+    if(isBatPhase()){e.preventDefault();doSwing();}
+    else if(phase==='pitcher'){e.preventDefault();document.getElementById('throw-btn').click();}
+    return;
+  }
+  if(isBatPhase()&&e.code.startsWith('Arrow')){
     e.preventDefault();
-    if(phase==='batter_anim'||phase==='batter_wait') doSwing();
-    else if(phase==='pitcher') document.getElementById('throw-btn').click();
+    let z=batZone>=0&&batZone<9?batZone:4, r=Math.floor(z/3), c=z%3;
+    if(e.code==='ArrowUp') r=Math.max(0,r-1);
+    if(e.code==='ArrowDown') r=Math.min(2,r+1);
+    if(e.code==='ArrowLeft') c=Math.max(0,c-1);
+    if(e.code==='ArrowRight') c=Math.min(2,c+1);
+    batZone=r*3+c;
+    if(phase==='batter_wait') drawField(0,0,0,true);
   }
 });
 
@@ -775,19 +861,35 @@ function evaluate(pZone,sZone,sT){
 }
 
 function advanceRunners(bases){
+  // runners[i]: i=0 1st, 1 2nd, 2 3rd. Every runner moves up `bases` bases.
   let runs=0;
   const nr=[false,false,false];
   for(let i=2;i>=0;i--){
     if(!runners[i]) continue;
-    const nb=i+1+bases;
+    const nb=i+bases;
     if(nb>=3) runs++; else nr[nb]=true;
   }
   if(bases>=4) runs++; else if(bases>0) nr[bases-1]=true;
   runners=nr; innScore+=runs; return runs;
 }
+function walkRunners(){
+  // Base on balls: only forced runners advance.
+  let runs=0;
+  if(runners[0]){
+    if(runners[1]){ if(runners[2]) runs++; runners[2]=true; }
+    runners[1]=true;
+  }
+  runners[0]=true;
+  innScore+=runs; return runs;
+}
+function total(t){return scores[t].reduce((s,v)=>s+(typeof v==='number'?v:0),0);}
+// Bottom of the final inning (or later) and the home side now leads → game over.
+function isWalkOff(){return half===1&&inning>=INNINGS&&total('b')+innScore>total('a');}
 
 function resolve(fx,fy){
-  phase='result';
+  if(phase!=='batter_anim') return;
+  phase='result'; cpuSwingAt=-1;
+  document.getElementById('batter-ui').style.display='none';
   const res=evaluate(pitchZone,swingZone,swingT);
 
   let msg='',color='#eee',delay=1100;
@@ -800,7 +902,7 @@ function resolve(fx,fy){
   if(res.type==='ball'){
     balls++; msg=T('rBall'); color='#88aaff';
     if(SE) SE.click();
-    if(balls>=4){advanceRunners(1);balls=0;strikes=0;msg=T('rWalk');color='#00d4aa';delay=1400;
+    if(balls>=4){walkRunners();balls=0;strikes=0;msg=T('rWalk');color='#00d4aa';delay=1400;
       if(SE){ if(humanBatting)SE.pointWin(); else if(humanPitching)SE.pointLose(); }}
   } else if(res.type==='called_strike'||res.type==='miss'){
     strikes++; msg=res.type==='miss'?T('rMiss'):T('rStr'); color='#ff4444';
@@ -823,12 +925,16 @@ function resolve(fx,fy){
             else SE.hitBall(); }
   }
 
+  const walkOff=isWalkOff();
+  if(walkOff){msg+='\n'+T('walkoff');delay=Math.max(delay,1600);}
   drawField(fx,fy,22,true);
+  flashPitchLanding();
   flash(msg,color);
   renderHUD(); renderSB();
 
   setTimeout(()=>{
-    if(outs>=3) endHalf();
+    if(walkOff){scores.b[inning-1]=innScore;innScore=0;endGame();}
+    else if(outs>=3) endHalf();
     else nextAtBat();
   },delay);
 }
@@ -874,15 +980,19 @@ function nextAtBat(){
       showPass(T('pass_pitch',pw),()=>setPitcherPhase());
     } else setPitcherPhase();
   } else {
-    // CPU pitches
+    // CPU pitches: no pitcher controls for the human (prevents a double pitch)
     const {zone,pt}=cpuPitch();
     selZone=zone; selPT=pt;
-    setPitcherPhase();
-    setTimeout(()=>executePitch(),400);
+    phase='cpu_pitch';
+    document.getElementById('pitcher-ui').style.display='none';
+    document.getElementById('batter-ui').style.display='none';
+    drawField(0,0,0,true);
+    setTimeout(()=>{if(phase==='cpu_pitch')executePitch();},400);
   }
 }
 function setPitcherPhase(){
   phase='pitcher';
+  buildPitcherGrid();
   document.getElementById('pitcher-ui').style.display='flex';
   document.getElementById('batter-ui').style.display='none';
   drawField(0,0,0,false);
@@ -895,7 +1005,12 @@ document.getElementById('throw-btn').addEventListener('click',()=>{
 });
 
 function executePitch(){
+  if(phase!=='pitcher'&&phase!=='cpu_pitch') return;
+  const cpuPitching=MODE==='1p'&&half===0;
   pitchZone=selZone; pitchPT=selPT;
+  phase='pitch_out';
+  if(cpuPitching){const d=D();pitchSpeedMul=d.spd*(1+(Math.random()*2-1)*d.vari);}
+  else pitchSpeedMul=1;
   document.getElementById('pitcher-ui').style.display='none';
   if(typeof SND!=='undefined') SND.sfx.pitch();
 
@@ -907,13 +1022,14 @@ function executePitch(){
   } else {
     // CPU bats
     const {sz,st}=cpuBat(pitchZone,pitchPT);
-    swingZone=sz; swingT=st;
+    // The CPU swings when the cap reaches its chosen timing (st<0 = take)
+    swingZone=sz; swingT=-1; cpuSwingAt=st;
     phase='batter_anim';
     startPitchAnim(pitchZone,pitchPT,(fx,fy)=>resolve(fx,fy));
   }
 }
 function startBatter(){
-  phase='batter_wait'; batZone=-1; swingZone=-1; swingT=-1; capT=0;
+  phase='batter_wait'; swingZone=-1; swingT=-1; capT=0; cpuSwingAt=-1;
   document.getElementById('batter-ui').style.display='flex';
   flash(T('swing_hint'),'#888');
   drawField(0,0,0,true);
@@ -937,9 +1053,13 @@ function endHalf(){
   cancelAnim();
   if(half===0) scores.a[inning-1]=innScore;
   else scores.b[inning-1]=innScore;
+  innScore=0;
   if(half===1){
     if(inning>=INNINGS){endGame();return;}
     inning++;
+  } else if(inning>=INNINGS&&total('b')>total('a')){
+    // Home side already leads: the bottom of the final inning is not played
+    endGame();return;
   }
   half=1-half;
   renderSB(); renderInn();
@@ -947,8 +1067,16 @@ function endHalf(){
 }
 function endGame(){
   phase='over';
-  const ta=scores.a.reduce((s,v)=>s+(v||0),0);
-  const tb=scores.b.reduce((s,v)=>s+(v||0),0);
+  cancelAnim();
+  document.getElementById('pitcher-ui').style.display='none';
+  document.getElementById('batter-ui').style.display='none';
+  renderSB(); renderInn();
+  const ta=total('a'), tb=total('b');
+  // Stats: only vs CPU (single local human). Never in 2P pass-and-play.
+  if(MODE==='1p'&&!tracked&&window.TRACK&&typeof TRACK.result==='function'){
+    tracked=true;
+    try{TRACK.result(ta>tb?'win':tb>ta?'loss':'draw');}catch(_){}
+  }
   // In 1P the human is team A (bats first); win/lose by actual result.
   if(typeof SND!=='undefined'){
     SND.stopBGM();
@@ -962,8 +1090,10 @@ function endGame(){
   if(MODE==='2p') res=ta>tb?T('p1_win'):tb>ta?T('p2_win'):T('draw');
   else res=ta>tb?T('you_win'):tb>ta?T('cpu_win'):T('draw');
   showMsg(T('over'),res+'\n'+sc,T('again'),()=>{
+    phase='idle';
     document.getElementById('screen-game').style.display='none';
     document.getElementById('screen-setup').style.display='flex';
+    if(typeof SND!=='undefined') SND.startBGM('title');
   });
 }
 
@@ -983,21 +1113,25 @@ function cpuPitch(){
     {zone:6,pt:'fork'},{zone:7,pt:'sinker'},{zone:8,pt:'curve'},
     {zone:9,pt:'curve'},{zone:10,pt:'fork'},{zone:11,pt:'slider'},
   ];
-  const i=Math.random()<.72?Math.floor(Math.random()*9):9+Math.floor(Math.random()*3);
-  return plans[i]||{zone:4,pt:'straight'};
+  const d=D();
+  const zone=Math.random()>=d.ballRate?Math.floor(Math.random()*9):9+Math.floor(Math.random()*4);
+  let pt=(plans[zone]||{pt:'straight'}).pt;
+  if(Math.random()>=d.brkRate) pt='straight';
+  else if(DIFF==='hard'&&Math.random()<.5) pt=PT_KEYS[1+Math.floor(Math.random()*(PT_KEYS.length-1))];
+  return {zone,pt};
 }
 function cpuBat(pZone,pPT){
   const isStr=isStrike(pZone);
   // CPU takes balls more often
-  if(!isStr&&Math.random()<.82) return {sz:-1,st:-1};
-  if(!isStr&&Math.random()<.6)  return {sz:-1,st:-1};
+  const d=D();
+  if(!isStr&&Math.random()<d.take) return {sz:-1,st:-1};
   // Zone guess: often off by 1-2, sometimes completely wrong
   const zi=isStr?pZone:4;
   const rnd=Math.random();
-  const off=rnd<.35?0:rnd<.70?Math.floor(Math.random()*3)-1:Math.floor(Math.random()*5)-2;
+  const off=rnd<d.acc?0:rnd<d.acc+d.near?Math.floor(Math.random()*3)-1:Math.floor(Math.random()*5)-2;
   const sz=Math.max(0,Math.min(8,zi+off));
   // Timing: wider spread → more misses and fouls
-  const st=PERFECT_T+((Math.random()-.5)*.52);
+  const st=PERFECT_T+((Math.random()-.5)*d.spread);
   return {sz,st:Math.max(.25,Math.min(1,st))};
 }
 
@@ -1113,11 +1247,14 @@ function renderSB(){
     const active=ti===0?(half===0?inning:0):(half===1?inning:0);
     h+=`<div class="sb-row"><div class="sb-name ${cls}">${n}</div>`;
     for(let i=1;i<=INNINGS;i++){
-      const v=scores[t][i-1];
-      const ac=(i===active)?` sb-act`:``;
+      let v=scores[t][i-1];
+      const live=i===active&&v===null&&phase!=='over'&&phase!=='idle';
+      if(live) v=innScore;
+      const ac=(i===active&&phase!=='over')?` sb-act`:``;
       h+=`<div class="sb-num ${cls}${ac}">${v===null?'-':v}</div>`;
     }
-    h+=`<div class="sb-tot">${scores[t].reduce((s,v)=>s+(v||0),0)}</div></div>`;
+    const tot=total(t)+((ti===0?half===0:half===1)&&phase!=='over'&&phase!=='idle'?innScore:0);
+    h+=`<div class="sb-tot">${tot}</div></div>`;
   });
   sb.innerHTML=h;
 }
@@ -1146,22 +1283,6 @@ function showPass(sub,cb){
   pb.onclick=()=>{ps.classList.add('hidden');if(cb)cb();};
 }
 
-// Help
-function showHelp(){
-  const box=document.getElementById('help-box');
-  const arr=(k)=>(T(k)||[]).map(s=>`<li>${s}</li>`).join('');
-  box.innerHTML=`
-    <h2>${T('help_h')}</h2>
-    <h3>${T('help_pitch_h')}</h3><ul>${arr('help_pitch')}</ul>
-    <h3>${T('help_bat_h')}</h3><ul>${arr('help_bat')}</ul>
-    <h3>${T('help_tip_h')}</h3><ul>${arr('help_tip')}</ul>
-    <h3>${T('help_result_h')}</h3><ul>${arr('help_result')}</ul>
-    <div style="text-align:center">
-      <button class="close-btn" onclick="document.getElementById('help-ov').classList.add('hidden')">${T('close')}</button>
-    </div>`;
-  document.getElementById('help-ov').classList.remove('hidden');
-}
-document.getElementById('help-btn').addEventListener('click',showHelp);
 
 // ──────────────────────────────────────────
 // Setup screen
@@ -1170,6 +1291,19 @@ document.querySelectorAll('[data-mode]').forEach(b=>{
   b.addEventListener('click',()=>{
     document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('on'));
     b.classList.add('on'); MODE=b.dataset.mode;
+    refreshDiffUI();
+  });
+});
+function refreshDiffUI(){
+  document.querySelectorAll('[data-diff]').forEach(x=>x.classList.toggle('on',x.dataset.diff===DIFF));
+  document.getElementById('sec-diff').style.display=MODE==='1p'?'':'none';
+  applyLang();
+}
+document.querySelectorAll('[data-diff]').forEach(b=>{
+  b.addEventListener('click',()=>{
+    DIFF=b.dataset.diff;
+    try{localStorage.setItem(DIFF_KEY,DIFF);}catch(_){}
+    refreshDiffUI();
   });
 });
 document.querySelectorAll('[data-inn]').forEach(b=>{
@@ -1179,7 +1313,8 @@ document.querySelectorAll('[data-inn]').forEach(b=>{
   });
 });
 document.getElementById('go-btn').addEventListener('click',()=>{
-  inning=1;half=0;
+  inning=1;half=0;tracked=false;innScore=0;phase='idle';
+  outs=0;balls=0;strikes=0;runners=[false,false,false];
   scores={a:Array(9).fill(null),b:Array(9).fill(null)};
   document.getElementById('screen-setup').style.display='none';
   document.getElementById('screen-game').style.display='flex';
@@ -1197,8 +1332,13 @@ function resize(){
 resize(); window.addEventListener('resize',resize);
 
 // Init
-applyLang();
+refreshDiffUI();
 document.getElementById('screen-game').style.display='none';
+if(window.GAMEKIT){
+  GAMEKIT.langButton(onLang);
+  GAMEKIT.help({ja:helpHTML('ja'),en:helpHTML('en')},{title:{ja:LANG.ja.help_h,en:LANG.en.help_h}});
+  GAMEKIT.rating('capbaseball',{mount:'#rating-slot'});
+}
 
 (function(){
   let _started=false;

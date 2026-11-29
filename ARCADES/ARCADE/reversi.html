@@ -3,15 +3,18 @@
 <head>
   <meta charset="UTF-8">
 <script src="../../sbauth.js"></script>
-<script src="../../ratings.js"></script>
+<script src="../../gamekit.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>REVERSI</title>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
-    body { background:#0d0d1a; min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px 10px; font-family:'Courier New',monospace; color:#eee; user-select:none; }
+    body { background:#0d0d1a; min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px 10px 110px; font-family:'Courier New',monospace; color:#eee; user-select:none; overflow-x:hidden; }
     h1 { font-size:1.8rem; letter-spacing:4px; color:#44ff99; margin-bottom:6px; text-shadow:0 0 20px rgba(68,255,153,0.4); }
-    #score-bar { display:flex; gap:16px; align-items:center; margin-bottom:4px; }
-    .pscore { display:flex; align-items:center; gap:6px; padding:5px 10px; border-radius:20px; border:1px solid #222; }
+    #score-bar { display:flex; gap:16px; align-items:center; margin-bottom:4px; flex-wrap:wrap; justify-content:center; }
+    .pscore { display:flex; align-items:center; gap:6px; padding:5px 10px; border-radius:20px; border:1px solid #222; transition:border-color .2s, box-shadow .2s; }
+    .pscore.turn-b { border-color:#00d4aa; box-shadow:0 0 10px rgba(0,212,170,0.35); }
+    .pscore.turn-w { border-color:#ffc000; box-shadow:0 0 10px rgba(255,192,0,0.35); }
+    .plbl { font-size:0.65rem; color:#666; }
     .dot { width:14px; height:14px; border-radius:50%; display:inline-block; }
     .dot-b { background:#111; border:2px solid #00d4aa; }
     .dot-w { background:#fffff0; border:2px solid #ffc000; }
@@ -20,16 +23,16 @@
     .timer-disp { font-size:0.75rem; font-variant-numeric:tabular-nums; padding:2px 6px; border-radius:4px; background:#0a0a12; border:1px solid #222; min-width:40px; text-align:center; }
     .timer-disp.warn { color:#ff6644; border-color:#ff6644; }
     .timer-disp.active { border-color:#44ff99; }
-    #status { font-size:0.78rem; color:#666; margin-bottom:6px; height:1.2em; text-align:center; letter-spacing:1px; min-width:200px; }
-    #mode-buttons { display:flex; gap:10px; margin-bottom:8px; }
-    .mbtn { padding:7px 18px; border-radius:6px; border:1px solid #333; background:#13131f; color:#666; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:1px; transition:all .15s; }
+    #status { font-size:0.78rem; color:#888; margin-bottom:4px; height:2.6em; line-height:1.3em; display:flex; align-items:center; justify-content:center; overflow:hidden; text-align:center; letter-spacing:1px; min-width:200px; max-width:480px; } /* fixed height: the board must not jump when the message changes */
+    #status.mine { color:#44ff99; }
+    #mode-buttons { display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; justify-content:center; }
+    .mbtn { padding:7px 14px; border-radius:6px; border:1px solid #333; background:#13131f; color:#666; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:1px; transition:all .15s; }
     .mbtn:hover { border-color:#555; color:#aaa; }
     .mbtn.active { border-color:#44ff99; color:#44ff99; background:#0a1f10; }
     #diff-row { display:flex; gap:6px; margin-bottom:8px; }
     .dbtn { padding:5px 14px; border-radius:6px; border:1px solid #333; background:#13131f; color:#555; font-family:'Courier New',monospace; font-size:0.72rem; cursor:pointer; transition:all .15s; }
     .dbtn:hover { border-color:#555; color:#aaa; }
     .dbtn.active { border-color:#44ff99; color:#44ff99; background:#0a1f10; }
-    #lang-btn { position:fixed; top:14px; left:14px; background:#1e1e2e; border:1px solid #444; border-radius:6px; color:#888; font-family:'Courier New',monospace; font-size:0.72rem; padding:5px 10px; cursor:pointer; z-index:10; }
     #time-row { display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap; justify-content:center; }
     #time-sel { background:#13131f; border:1px solid #333; border-radius:6px; color:#888; font-family:'Courier New',monospace; font-size:0.75rem; padding:5px 8px; cursor:pointer; }
     #time-sel:focus { outline:none; border-color:#44ff99; }
@@ -39,34 +42,22 @@
     #btn-create { background:#0a1f10; color:#44ff99; border:1px solid #44ff99; }
     #btn-create:hover { background:#142a18; }
     #code-display { display:none; text-align:center; padding:8px; background:#0a0a12; border:1px solid #222; border-radius:6px; width:100%; }
-    #room-code { font-size:2rem; letter-spacing:8px; color:#44ff99; }
+    #room-code { font-size:2rem; letter-spacing:8px; color:#44ff99; user-select:all; }
     #join-row { display:flex; gap:8px; width:100%; }
-    #code-input { flex:1; background:#0d0d1a; border:1px solid #333; border-radius:6px; color:#ccc; font-family:'Courier New',monospace; font-size:1rem; padding:7px; text-transform:uppercase; text-align:center; letter-spacing:4px; }
+    #code-input { flex:1; min-width:0; background:#0d0d1a; border:1px solid #333; border-radius:6px; color:#ccc; font-family:'Courier New',monospace; font-size:1rem; padding:7px; text-transform:uppercase; text-align:center; letter-spacing:4px; }
     #btn-join { padding:7px 14px; background:#100a1f; color:#aa88ff; border:1px solid #aa88ff; border-radius:6px; font-family:'Courier New',monospace; cursor:pointer; font-size:0.78rem; }
-    #online-msg { font-size:0.7rem; color:#555; text-align:center; }
-    canvas { display:block; cursor:pointer; margin-bottom:8px; border:1px solid #1a3a20; }
-    #btn-resign { display:none; margin-bottom:8px; padding:7px 22px; border-radius:6px; border:1px solid #884422; background:#1a0a00; color:#cc6644; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:2px; transition:all .15s; }
+    #btn-join:disabled, #btn-create:disabled { opacity:.5; cursor:wait; }
+    #online-msg { font-size:0.7rem; color:#777; text-align:center; }
+    #online-msg.err { color:#ff6644; }
+    canvas { display:block; cursor:pointer; margin-bottom:8px; border:1px solid #1a3a20; touch-action:manipulation; }
+    canvas.locked { cursor:default; }
+    #action-row { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:8px; }
+    #btn-resign { display:none; padding:7px 22px; border-radius:6px; border:1px solid #884422; background:#1a0a00; color:#cc6644; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:2px; transition:all .15s; }
     #btn-resign:hover { border-color:#ff6644; color:#ff6644; background:#2a1000; }
-    #help-toggle { position:fixed; top:14px; right:14px; background:#1e1e2e; border:1px solid #444; border-radius:6px; color:#888; font-family:'Courier New',monospace; font-size:0.72rem; padding:5px 10px; cursor:pointer; z-index:10; }
-    #help-panel { display:none; position:fixed; top:44px; right:14px; background:#13131f; border:1px solid #333; border-radius:8px; padding:14px 16px; z-index:10; min-width:200px; font-size:0.72rem; }
-    #help-panel.open { display:block; }
-    .hp-t { font-size:0.6rem; letter-spacing:3px; color:#555; margin-bottom:8px; }
-    .hp-n { color:#444; line-height:1.9; }
-    #rating-section { margin-top:16px; width:100%; max-width:480px; border-top:1px solid #222; padding-top:14px; }
-    #rtoggle { cursor:pointer; font-size:0.8rem; color:#555; letter-spacing:2px; text-align:center; padding:6px; }
-    #rtoggle:hover { color:#44ff99; }
-    #rform { display:none; margin-top:12px; }
-    #rform.open { display:block; }
-    #star-input { display:flex; gap:6px; justify-content:center; margin-bottom:10px; }
-    .star { font-size:1.8rem; cursor:pointer; color:#333; }
-    .star.active { color:#ffd700; }
-    #cmt { width:100%; background:#0d0d1a; border:1px solid #333; border-radius:6px; color:#ccc; font-family:'Courier New',monospace; font-size:0.78rem; padding:8px; resize:vertical; min-height:60px; margin-bottom:10px; }
-    #rsub { display:block; width:100%; padding:9px; background:linear-gradient(135deg,#44ff99,#0088cc); border:none; border-radius:6px; color:#000; font-family:'Courier New',monospace; font-size:0.8rem; letter-spacing:2px; cursor:pointer; font-weight:bold; }
-    #rlist { margin-top:14px; }
-    .ri { border-top:1px solid #1a1a2a; padding:8px 0; font-size:0.75rem; }
-    .rs { color:#ffd700; } .rd { color:#444; margin-left:8px; font-size:0.65rem; } .rc { color:#777; margin-top:4px; }
-    .avg-d { text-align:center; font-size:0.8rem; color:#666; margin-bottom:6px; }
-    .avg-d span { color:#ffd700; }
+    #btn-again { display:none; padding:7px 22px; border-radius:6px; border:1px solid #44ff99; background:#0a1f10; color:#44ff99; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:2px; transition:all .15s; }
+    #btn-again:hover { background:#142a18; }
+    #btn-again:disabled { opacity:.5; cursor:wait; }
+    #rating-slot { margin-top:16px; width:100%; max-width:480px; }
     .back { display:block; margin-top:14px; font-size:0.75rem; color:#444; text-decoration:none; letter-spacing:2px; text-align:center; }
     .back:hover { color:#888; }
   </style>
@@ -74,19 +65,18 @@
 <script src="../../track.js"></script>
 </head>
 <body>
-<button id="lang-btn">EN</button>
 <h1>REVERSI</h1>
 <div id="score-bar">
-  <div class="pscore">
+  <div class="pscore" id="ps-b">
     <span class="dot dot-b"></span>
     <span class="snum snum-b" id="sb">2</span>
-    <span style="font-size:0.65rem;color:#444" id="lbl-black">黒</span>
+    <span class="plbl" id="lbl-black">黒</span>
     <span class="timer-disp" id="timer-b" style="display:none">--</span>
   </div>
-  <div class="pscore">
+  <div class="pscore" id="ps-w">
     <span class="dot dot-w"></span>
     <span class="snum snum-w" id="sw">2</span>
-    <span style="font-size:0.65rem;color:#444" id="lbl-white">白</span>
+    <span class="plbl" id="lbl-white">白</span>
     <span class="timer-disp" id="timer-w" style="display:none">--</span>
   </div>
 </div>
@@ -120,124 +110,105 @@
     <div style="font-size:0.65rem;color:#444;margin-top:4px" id="lbl-sharecode">相手にこのコードを伝えてください</div>
   </div>
   <div id="join-row">
-    <input id="code-input" type="text" placeholder="コードを入力" maxlength="6">
+    <input id="code-input" type="text" placeholder="コードを入力" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <button id="btn-join">参加</button>
   </div>
   <div id="online-msg"></div>
 </div>
 <canvas id="c"></canvas>
-<button id="btn-resign">投了</button>
-<button id="help-toggle">? ルール</button>
-<div id="help-panel">
-  <div class="hp-t">REVERSI RULES</div>
-  <div class="hp-n" id="help-content">
-    ⬛ 黒から先に打ちます<br>
-    ● 相手の石を挟む場所に置ける<br>
-    ● 挟まれた石は自分の色に変わる<br>
-    ● 置ける場所がない場合はパス<br>
-    ● 両者パスでゲーム終了<br>
-    ● 石の多い方が勝ち
-  </div>
+<div id="action-row">
+  <button id="btn-again">もう一度</button>
+  <button id="btn-resign">投了</button>
 </div>
-<div id="rating-section">
-  <div class="avg-d" id="avg-d"></div>
-  <div id="rtoggle">★ <span id="lbl-rate">このゲームを評価する</span></div>
-  <div id="rform">
-    <div id="star-input">
-      <span class="star" data-v="1">★</span><span class="star" data-v="2">★</span>
-      <span class="star" data-v="3">★</span><span class="star" data-v="4">★</span>
-      <span class="star" data-v="5">★</span>
-    </div>
-    <textarea id="cmt" placeholder="コメント（任意）..."></textarea>
-    <button id="rsub">送信</button>
-  </div>
-  <div id="rlist"></div>
-</div>
+<div id="rating-slot"></div>
 <a href="arcade.html" class="back">← ARCADE</a>
 
 <script>
 // i18n
 const LANG = {
   ja:{yourTurn:'あなたの番（黒）',cpuThink:'CPU 思考中...',blackTurn:'⬛ 黒の番',whiteTurn:'⬜ 白の番',
-      pass:'{p}はパス → {q}が続けます',end:'ゲーム終了',win:'あなたの勝ち！🎉',cpuWin:'CPU の勝ち',
+      end:'ゲーム終了',win:'あなたの勝ち！🎉',cpuWin:'CPU の勝ち',
       opWin:'相手の勝ち',draw:'引き分け',resign:'投了',resignMsg:'投了しますか？',
       createRoom:'ルームを作成（あなたが黒）',waiting:'相手の接続を待っています...',
       connected:'相手が接続しました！あなたは黒（先手）',
       joined:'接続しました！あなたは白（後手）',yourTurnB:'⬛ あなたの番',yourTurnW:'⬜ あなたの番',
-      oppTurnB:'⬛ 相手の番',oppTurnW:'⬜ 相手の番',timeout:'時間切れ',
-      timeoutMsg:'{loser}の時間切れ — {winner}の勝ち！',
+      oppTurnB:'⬛ 相手の番',oppTurnW:'⬜ 相手の番',
       weak:'弱い',normal:'普通',strong:'強い',createLabel:'ルームを作成するか参加してください',
       joinFail:'参加失敗: ',createFail:'作成失敗: ',
       blackLabel:'黒',whiteLabel:'白',onlineMode:'オンライン 2P',localMode:'ローカル 2P',
       bWins:'黒の勝ち！',wWins:'白の勝ち！',
-      helpBtn:'? ルール',rateGame:'このゲームを評価する',
       roomCode:'ルームコード',shareCode:'相手にこのコードを伝えてください',
-      codePlaceholder:'コードを入力',joinBtn:'参加',submitBtn:'送信',
-      commentPlaceholder:'コメント（任意）...',noRatings:'まだ評価がありません',
-      enter6:'6文字のコードを入力してください',roomNotFound:'ルームが見つかりません',
-      roomStarted:'このルームは既に開始済みです',
-      gameEnd:'{msg}  (黒:{bk} 白:{wh})',resignWin:'投了 — {w}の勝ち！',
-      timeoutLose:'{loser}の時間切れ — {winner}の勝ち！',
-      helpContent:'⬛ 黒から先に打ちます<br>● 相手の石を挟む場所に置ける<br>● 挟まれた石は自分の色に変わる<br>● 置ける場所がない場合はパス<br>● 両者パスでゲーム終了<br>● 石の多い方が勝ち',
-      blackPasses:'黒はパス → 白が続けます',whitePasses:'白はパス → 黒が続けます'},
+      codePlaceholder:'コードを入力',joinBtn:'参加',
+      enter6:'6文字のコード（英数字）を入力してください',roomNotFound:'ルームが見つかりません',
+      roomStarted:'このルームは既に開始済み（満員）です',
+      blackPasses:'黒はパス → 白が続けます',whitePasses:'白はパス → 黒が続けます',
+      you:'あなた',opp:'相手',cpu:'CPU',
+      youPass:'打てる場所がないのでパス → 相手が続けます',oppPass:'相手はパス → もう一度あなたの番',
+      cpuPass:'CPU はパス → もう一度あなたの番',youPassCpu:'打てる場所がないのでパス → CPU が続けます',
+      resignedBy:'{p}が投了',timeoutBy:'{p}の時間切れ',
+      again:'もう一度',rematch:'再戦',rematchStart:'再戦開始！あなたは{c}です',
+      roomClosed:'ルームが閉じられました',syncErr:'通信エラー — 再同期しました',
+      connecting:'接続中...',youAre:'あなたは{c}'},
   en:{yourTurn:'Your turn (Black)',cpuThink:'CPU thinking...',blackTurn:'⬛ Black\'s turn',whiteTurn:'⬜ White\'s turn',
-      pass:'{p} passes → {q} continues',end:'Game over',win:'You win! 🎉',cpuWin:'CPU wins',
+      end:'Game over',win:'You win! 🎉',cpuWin:'CPU wins',
       opWin:'Opponent wins',draw:'Draw',resign:'Resign',resignMsg:'Resign the game?',
       createRoom:'Create room (you play Black)',waiting:'Waiting for opponent...',
       connected:'Opponent joined! You play Black',
       joined:'Connected! You play White',yourTurnB:'⬛ Your turn',yourTurnW:'⬜ Your turn',
-      oppTurnB:'⬛ Opponent\'s turn',oppTurnW:'⬜ Opponent\'s turn',timeout:'Time out',
-      timeoutMsg:'{loser} timeout — {winner} wins!',
+      oppTurnB:'⬛ Opponent\'s turn',oppTurnW:'⬜ Opponent\'s turn',
       weak:'Weak',normal:'Normal',strong:'Strong',createLabel:'Create or join a room',
       joinFail:'Join failed: ',createFail:'Create failed: ',
-      blackLabel:'B',whiteLabel:'W',onlineMode:'Online 2P',localMode:'Local 2P',
+      blackLabel:'Black',whiteLabel:'White',onlineMode:'Online 2P',localMode:'Local 2P',
       bWins:'Black wins!',wWins:'White wins!',
-      helpBtn:'? Rules',rateGame:'Rate this game',
       roomCode:'Room Code',shareCode:'Share this code with opponent',
-      codePlaceholder:'Enter code',joinBtn:'Join',submitBtn:'Submit',
-      commentPlaceholder:'Comment (optional)...',noRatings:'No ratings yet',
-      enter6:'Enter a 6-character code',roomNotFound:'Room not found',
-      roomStarted:'This room has already started',
-      gameEnd:'Game over — {msg}  (B:{bk} W:{wh})',resignWin:'Resigned — {w} wins!',
-      timeoutLose:'{loser} timeout — {winner} wins!',
-      helpContent:'⬛ Black goes first<br>● Place where you can flip opponent\'s pieces<br>● Flipped pieces become your color<br>● No valid moves = pass<br>● Both pass = game over<br>● Most pieces wins',
-      blackPasses:'Black passes → White continues',whitePasses:'White passes → Black continues'}
+      codePlaceholder:'Enter code',joinBtn:'Join',
+      enter6:'Enter a 6-character code (letters/digits)',roomNotFound:'Room not found',
+      roomStarted:'This room has already started (full)',
+      blackPasses:'Black passes → White continues',whitePasses:'White passes → Black continues',
+      you:'You',opp:'Opp',cpu:'CPU',
+      youPass:'No legal move — you pass, opponent continues',oppPass:'Opponent passes — your turn again',
+      cpuPass:'CPU passes — your turn again',youPassCpu:'No legal move — you pass, CPU continues',
+      resignedBy:'{p} resigned',timeoutBy:'{p} ran out of time',
+      again:'New game',rematch:'Rematch',rematchStart:'Rematch! You play {c}',
+      roomClosed:'The room was closed',syncErr:'Network error — resynced',
+      connecting:'Connecting...',youAre:'You play {c}'}
 };
-let lang = localStorage.getItem('lang') || 'ja';
+let lang = GAMEKIT.lang();
 function T(k,vars={}){let s=LANG[lang][k]||LANG.ja[k]||k;Object.entries(vars).forEach(([v,val])=>s=s.replace('{'+v+'}',val));return s;}
+function colorName(p){return p===1?T('blackLabel'):T('whiteLabel');}
 function applyLang(){
-  document.getElementById('lang-btn').textContent=lang==='ja'?'EN':'JA';
   document.documentElement.lang=lang;
   document.getElementById('btn-cpu').textContent='vs CPU';
   document.getElementById('lbl-online').textContent=T('onlineMode');
   document.getElementById('lbl-local').textContent=T('localMode');
   document.getElementById('btn-create').textContent=T('createRoom');
   document.getElementById('btn-resign').textContent=T('resign');
-  document.getElementById('lbl-black').textContent=T('blackLabel');
-  document.getElementById('lbl-white').textContent=T('whiteLabel');
   document.getElementById('lbl-roomcode').textContent=T('roomCode');
   document.getElementById('lbl-sharecode').textContent=T('shareCode');
   document.getElementById('code-input').placeholder=T('codePlaceholder');
   document.getElementById('btn-join').textContent=T('joinBtn');
-  document.getElementById('help-toggle').textContent=T('helpBtn');
-  document.getElementById('help-content').innerHTML=T('helpContent');
-  document.getElementById('lbl-rate').textContent=T('rateGame');
-  document.getElementById('cmt').placeholder=T('commentPlaceholder');
-  document.getElementById('rsub').textContent=T('submitBtn');
   document.querySelectorAll('.dbtn').forEach(b=>b.textContent=T(b.dataset.d));
   document.querySelectorAll('#time-sel option').forEach(o=>o.textContent=o.dataset[lang]||o.textContent);
+  if (onlineMsgFn) document.getElementById('online-msg').textContent=onlineMsgFn();
+  if (statusFn) document.getElementById('status').textContent=statusFn();
+  updateLabels(); updateButtons();
 }
-document.getElementById('lang-btn').addEventListener('click',()=>{
-  lang=lang==='ja'?'en':'ja';
-  localStorage.setItem('lang',lang);
-  applyLang();
+GAMEKIT.langButton(l=>{ lang=l; applyLang(); });
+GAMEKIT.help({
+  ja:'<h3>遊び方</h3><ul><li>黒が先手。相手の石を縦・横・斜めに挟める場所に置けます</li><li>挟んだ石はすべて自分の色に変わります</li><li>置ける場所がなければ自動でパス。両者とも置けなくなったら終了</li><li>石の多い方が勝ち</li></ul>'+
+     '<h3>モード</h3><ul><li><b>vs CPU</b>：あなたが黒。弱い／普通／強いから選択</li><li><b>ローカル 2P</b>：1台の端末で交互に打ちます</li><li><b>オンライン 2P</b>：ルームを作成して6文字のコードを相手に伝え、相手は「参加」。終局後は<b>再戦</b>でどちらからでも次の対局を開始でき、再戦ごとに黒白が入れ替わります</li></ul>'+
+     '<p>光っているマスが置ける場所、赤い枠が直前の手です。持ち時間は CPU・ローカル対局で使えます。</p>',
+  en:'<h3>How to play</h3><ul><li>Black moves first. Place a stone so that it sandwiches opponent stones in a line (any of 8 directions)</li><li>All sandwiched stones flip to your color</li><li>No legal move = automatic pass. When neither side can move, the game ends</li><li>Most stones wins</li></ul>'+
+     '<h3>Modes</h3><ul><li><b>vs CPU</b>: you play Black; pick Weak / Normal / Strong</li><li><b>Local 2P</b>: two players take turns on one device</li><li><b>Online 2P</b>: create a room and share the 6-character code; your friend presses Join. After a game either player can press <b>Rematch</b>; colors swap every rematch</li></ul>'+
+     '<p>Highlighted squares are legal moves; the red frame marks the last move. Time controls apply to CPU and local games.</p>'
 });
+GAMEKIT.rating('reversi', {mount:'#rating-slot'});
 
 let difficulty='weak'; // 'weak'|'normal'|'strong'
 document.querySelectorAll('.dbtn').forEach(b=>b.addEventListener('click',()=>{
   difficulty=b.dataset.d;
   document.querySelectorAll('.dbtn').forEach(x=>x.classList.toggle('active',x===b));
-  if(!gameOver) startCpu();
+  if (mode==='cpu') startCpu();
 }));
 
 const SUPABASE_URL = ARCADE_SB.url;
@@ -246,6 +217,7 @@ const GAME = 'reversi';
 const BS = 8;
 const DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
 const W8 = [[100,-20,10,5,5,10,-20,100],[-20,-50,-2,-2,-2,-2,-50,-20],[10,-2,5,1,1,5,-2,10],[5,-2,1,0,0,1,-2,5],[5,-2,1,0,0,1,-2,5],[10,-2,5,1,1,5,-2,10],[-20,-50,-2,-2,-2,-2,-50,-20],[100,-20,10,5,5,10,-20,100]];
+const POLL_MS = 1500;
 
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
@@ -253,12 +225,16 @@ let CELL, SZ;
 
 let board, turn, gameOver, lastMove, validMoves;
 let mode = 'cpu';
-let myColor = 1, cpuColor = 2, cpuBusy = false;
+let myColor = 1, cpuColor = 2, cpuBusy = false, cpuTid = null;
+// Online state. The room row's `state` is {board,turn,moves,lastMove,winner(0|1|2|3=draw),
+// reason('normal'|'resign'), loser, pass, round, hostColor}. `round` increases on every rematch;
+// hostColor alternates 1/2 per round, so colors swap each rematch.
 let roomId = null, myRole = null, pollTid = null, lastMoves = -1;
+let round = 1, hostColor = 1, waitingGuest = false, pushQ = Promise.resolve(), busyNet = false;
 let resultReported = false;
 function reportResult(res){if(resultReported)return;resultReported=true;if(window.TRACK&&TRACK.result)TRACK.result(res);}
 
-// --- Time control ---
+// --- Time control (CPU / local only) ---
 let timeMode = 'none'; // 'none'|'move'|'total'
 let moveSecs = 30;
 let totalTimes = [0, 0, 0]; // index 1=black, 2=white (seconds remaining)
@@ -267,7 +243,7 @@ let timerLeft = 0;
 
 function parseTimeSel() {
   const v = document.getElementById('time-sel').value;
-  if (v === 'none') { timeMode = 'none'; return; }
+  if (mode === 'online' || v === 'none') { timeMode = 'none'; return; }
   const [type, n] = v.split('-');
   if (type === 'move') { timeMode = 'move'; moveSecs = parseInt(n); }
   else { timeMode = 'total'; totalTimes = [0, parseInt(n), parseInt(n)]; }
@@ -304,7 +280,7 @@ function updateTimerDisplay() {
 
 function startMoveTimer() {
   stopTimer();
-  if (timeMode === 'none' || gameOver) return;
+  if (timeMode === 'none' || gameOver || mode === 'online') return;
   if (mode === 'cpu' && turn === cpuColor) return; // don't time CPU
   if (timeMode === 'move') {
     timerLeft = moveSecs;
@@ -315,6 +291,7 @@ function startMoveTimer() {
       if (timerLeft <= 0) { stopTimer(); timeoutLose(turn); }
     }, 1000);
   } else {
+    updateTimerDisplay();
     timerTid = setInterval(() => {
       totalTimes[turn]--;
       updateTimerDisplay();
@@ -328,20 +305,12 @@ function stopTimer() {
 }
 
 function timeoutLose(loser) {
-  gameOver = true;
-  stopTimer();
-  const winner = loser === 1 ? T('whiteLabel') : T('blackLabel');
-  const loserName = loser === 1 ? T('blackLabel') : T('whiteLabel');
-  setStatus(T('timeoutLose',{loser:loserName,winner}));
-  if (mode!=='local') reportResult(loser===myColor?'loss':'win');
-  draw();
-  updateResignBtn();
+  if (gameOver) return;
+  showResult(3-loser, 'timeout', loser);
 }
 
 function initTimers() {
   parseTimeSel();
-  if (timeMode === 'total') totalTimes = [0, totalTimes[1], totalTimes[2]]; // re-parse sets them
-  parseTimeSel(); // parse again to set correctly
   stopTimer();
   updateTimerDisplay();
 }
@@ -421,9 +390,14 @@ function cpuPickStrong(b, p) {
 
 // --- Draw ---
 function resize() {
-  CELL = Math.floor(Math.min(window.innerWidth-20, 480) / BS);
+  // innerWidth can momentarily read ~0 (e.g. while the page is hidden/being captured): keep a sane minimum
+  CELL = Math.max(24, Math.floor(Math.min((window.innerWidth||document.documentElement.clientWidth||480)-22, 480) / BS));
   SZ = CELL * BS;
   canvas.width = SZ; canvas.height = SZ;
+}
+function canAct() {
+  if (gameOver || cpuBusy || busyNet) return false;
+  return mode==='local' ? true : turn===myColor;
 }
 function draw() {
   ctx.fillStyle = '#0a1f0a'; ctx.fillRect(0,0,SZ,SZ);
@@ -440,8 +414,9 @@ function draw() {
     ctx.fillStyle = 'rgba(255,255,100,0.15)';
     ctx.fillRect(lastMove.c*CELL, lastMove.r*CELL, CELL, CELL);
   }
-  const canAct = !gameOver && !cpuBusy && (mode==='local' ? true : turn===myColor);
-  if (canAct && validMoves) {
+  const act = canAct();
+  canvas.classList.toggle('locked', !act);
+  if (act && validMoves) {
     validMoves.forEach(({r,c}) => {
       ctx.fillStyle = turn===1 ? 'rgba(0,212,170,0.18)' : 'rgba(255,192,0,0.18)';
       ctx.fillRect(c*CELL+1, r*CELL+1, CELL-2, CELL-2);
@@ -462,48 +437,99 @@ function draw() {
     ctx.beginPath(); ctx.arc(x-rad*0.28, y-rad*0.28, rad*0.28, 0, Math.PI*2);
     ctx.fillStyle = isB ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.55)'; ctx.fill();
   }
+  if (lastMove) { // last-move frame (most useful for spotting the opponent's / CPU's move)
+    ctx.strokeStyle = 'rgba(255,90,90,0.9)'; ctx.lineWidth = 2;
+    ctx.strokeRect(lastMove.c*CELL+2, lastMove.r*CELL+2, CELL-4, CELL-4);
+    ctx.beginPath(); ctx.arc(lastMove.c*CELL+CELL/2, lastMove.r*CELL+CELL/2, Math.max(2,CELL*0.07), 0, Math.PI*2);
+    ctx.fillStyle = '#ff5a5a'; ctx.fill();
+  }
 }
 function updScore() {
   const {bk,wh} = getScore(board);
   document.getElementById('sb').textContent = bk;
   document.getElementById('sw').textContent = wh;
 }
-function setStatus(msg) { document.getElementById('status').textContent = msg; }
+let statusFn = null, onlineMsgFn = null;
+// setStatus accepts a string or a function (re-evaluated when the language changes)
+function setStatus(msg) {
+  statusFn = typeof msg === 'function' ? msg : null;
+  const el = document.getElementById('status');
+  el.textContent = statusFn ? statusFn() : msg;
+  el.classList.toggle('mine', !gameOver && mode !== 'local' && turn === myColor && !cpuBusy);
+}
+function setOnlineMsg(fn, isErr) {
+  onlineMsgFn = typeof fn === 'function' ? fn : (() => fn);
+  const el = document.getElementById('online-msg');
+  el.textContent = onlineMsgFn();
+  el.classList.toggle('err', !!isErr);
+}
+function turnStatus() {
+  if (mode==='cpu') return turn===myColor ? '⬛ '+T('yourTurn') : T('cpuThink');
+  if (mode==='local') return turn===1 ? T('blackTurn') : T('whiteTurn');
+  if (turn===myColor) return myColor===1 ? T('yourTurnB') : T('yourTurnW');
+  return turn===1 ? T('oppTurnB') : T('oppTurnW');
+}
+function roleName(p) {
+  if (mode==='cpu') return p===myColor ? T('you') : T('cpu');
+  if (mode==='online' && roomId && !waitingGuest) return p===myColor ? T('you') : T('opp');
+  return '';
+}
+function updateLabels() {
+  const rb = roleName(1), rw = roleName(2);
+  document.getElementById('lbl-black').textContent = T('blackLabel') + (rb ? ' · '+rb : '');
+  document.getElementById('lbl-white').textContent = T('whiteLabel') + (rw ? ' · '+rw : '');
+  const live = !gameOver && board;
+  document.getElementById('ps-b').classList.toggle('turn-b', !!live && turn===1);
+  document.getElementById('ps-w').classList.toggle('turn-w', !!live && turn===2);
+}
 
-function updateResignBtn() {
+function updateButtons() {
   const btn = document.getElementById('btn-resign');
-  const canResign = !gameOver && !cpuBusy &&
-    (mode === 'local' ? true : turn === myColor);
-  btn.style.display = canResign ? 'inline-block' : 'none';
+  const inGame = !gameOver && board && !(mode==='online' && (!roomId || waitingGuest));
+  // Local: the side to move resigns. CPU/online: you may resign any time (online uses a conditional write).
+  btn.style.display = inGame && !busyNet ? 'inline-block' : 'none';
+  const again = document.getElementById('btn-again');
+  const showAgain = gameOver && (mode!=='online' || (roomId && !waitingGuest));
+  again.style.display = showAgain ? 'inline-block' : 'none';
+  again.textContent = mode==='online' ? '↻ '+T('rematch') : '↻ '+T('again');
+  updateLabels();
 }
 
 // --- Game flow ---
 function startCpu() {
-  board=initBoard(); turn=1; gameOver=false; lastMove=null; cpuBusy=false;
+  if (cpuTid) { clearTimeout(cpuTid); cpuTid = null; }
+  board=initBoard(); turn=1; gameOver=false; lastMove=null; cpuBusy=false; busyNet=false;
   myColor=1; cpuColor=2; resultReported=false;
   validMoves=validFor(board,turn);
-  setStatus('⬛ '+T('yourTurn'));
   initTimers();
+  setStatus(turnStatus);
   startMoveTimer();
-  updScore(); draw(); updateResignBtn();
+  updScore(); draw(); updateButtons();
 }
 
 function doPlace(r, c) {
-  if (gameOver || cpuBusy) return;
-  if (mode==='cpu' && turn!==myColor) return;
-  if (mode==='online' && turn!==myColor) return;
+  if (!canAct()) return;
   if (!getFlips(board,r,c,turn).length) { if(window.SND)SND.sfx.invalid(); return; }
   stopTimer();
+  const mover = turn;
   const flips=getFlips(board,r,c,turn);
   board = applyMove(board,r,c,turn);
   lastMove = {r,c};
   if(window.SND){if(flips.length>2)SND.sfx.capture();else SND.sfx.flip();}
   updScore();
   if (mode==='online') {
-    const mc = lastMoves + 1;
-    pushMove(r,c,turn,board,mc);
+    const prev = lastMoves, mc = prev + 1;
+    lastMoves = mc;               // set before the request so a concurrent poll can't re-apply it
+    pushState(buildState(board, mover, mc), prev);
   }
   afterMove();
+}
+
+function scheduleCpu(delay) {
+  cpuBusy = true;
+  draw(); updateButtons();
+  if (cpuTid) clearTimeout(cpuTid);
+  cpuTid = setTimeout(doCpu, delay);
 }
 
 function afterMove() {
@@ -512,231 +538,328 @@ function afterMove() {
   if (!nv.length) {
     const sv = validFor(board, turn);
     if (!sv.length) { endGame(); return; }
-    setStatus(next===1?T('blackPasses'):T('whitePasses'));
+    // `next` must pass; `turn` moves again
     validMoves = sv;
-    draw(); updateResignBtn(); startMoveTimer(); return;
+    if (mode==='cpu') {
+      if (turn===cpuColor) { setStatus(()=>T('youPassCpu')); scheduleCpu(1200); return; }
+      setStatus(()=>T('cpuPass'));
+    } else if (mode==='online') {
+      setStatus(()=>T('oppPass'));
+    } else {
+      setStatus(next===1?()=>T('blackPasses'):()=>T('whitePasses'));
+    }
+    if(window.GAMEKIT) GAMEKIT.toast(statusFn ? statusFn() : '');
+    draw(); updateButtons(); startMoveTimer(); return;
   }
   turn = next;
   validMoves = nv;
-  if (checkGameOver()) return;
   if (mode==='cpu' && turn===cpuColor) {
-    cpuBusy = true;
-    setStatus(T('cpuThink'));
-    draw(); updateResignBtn();
-    setTimeout(doCpu, 650);
+    setStatus(()=>T('cpuThink'));
+    scheduleCpu(650);
   } else {
-    setStatus(turn===1 ? T('blackTurn') : T('whiteTurn'));
-    draw(); updateResignBtn(); startMoveTimer();
+    setStatus(turnStatus);
+    draw(); updateButtons(); startMoveTimer();
   }
 }
 
 function doCpu() {
-  if (gameOver) { cpuBusy=false; return; }
+  cpuTid = null;
+  if (gameOver || mode!=='cpu') { cpuBusy=false; return; }
   const m = cpuPick(board, cpuColor);
   cpuBusy = false;
-  if (!m) { turn=myColor; validMoves=validFor(board,myColor); setStatus(T('yourTurnB')); draw(); updateResignBtn(); startMoveTimer(); return; }
+  if (!m) { turn=myColor; validMoves=validFor(board,myColor); setStatus(turnStatus); draw(); updateButtons(); startMoveTimer(); return; }
+  const flips = getFlips(board,m.r,m.c,cpuColor).length;
   board = applyMove(board,m.r,m.c,cpuColor);
   lastMove = m;
+  if(window.SND){if(flips>2)SND.sfx.capture();else SND.sfx.flip();}
   updScore(); afterMove();
 }
 
-function checkGameOver() {
-  const bm=validFor(board,1), wm=validFor(board,2);
-  if (bm.length||wm.length) return false;
-  endGame(); return true;
-}
-
 function endGame() {
-  gameOver=true; stopTimer();
   const {bk,wh}=getScore(board);
-  let msg;
-  if (mode==='cpu') msg = bk>wh?T('win'):wh>bk?T('cpuWin'):T('draw');
-  else if (mode==='local') msg = bk>wh?T('bWins'):wh>bk?T('wWins'):T('draw');
-  else msg = bk>wh?(myColor===1?T('win'):T('opWin')):wh>bk?(myColor===2?T('win'):T('opWin')):T('draw');
-  if(window.SND){
-    const iWin=(mode==='cpu'&&bk>wh)||(mode!=='cpu'&&((myColor===1&&bk>wh)||(myColor===2&&wh>bk)));
-    const isDraw=bk===wh;
-    if(isDraw)SND.sfx.lose();else if(mode==='local'||iWin)SND.sfx.win();else SND.sfx.lose();
-  }
-  if(lang==='ja') setStatus(`ゲーム終了 — ${msg}  (黒:${bk} 白:${wh})`);
-  else setStatus(`Game over — ${msg}  (B:${bk} W:${wh})`);
-  if (mode!=='local') {
-    const iWin=(mode==='cpu'&&bk>wh)||(mode!=='cpu'&&((myColor===1&&bk>wh)||(myColor===2&&wh>bk)));
-    reportResult(bk===wh?'draw':iWin?'win':'loss');
-  }
-  draw(); updateResignBtn();
-  if (pollTid) { clearInterval(pollTid); pollTid=null; }
+  showResult(bk>wh?1:wh>bk?2:3, 'normal', 0);
 }
 
-function doResign() {
-  if (gameOver) return;
-  if (!confirm(T('resignMsg'))) return;
-  stopTimer();
-  gameOver = true;
-  const loser = mode==='local' ? turn : myColor;   // in local 2P the side to move resigns
-  const winner = loser === 1 ? T('whiteLabel') : T('blackLabel');
-  setStatus(T('resignWin',{w:winner}));
-  if (mode!=='local') reportResult('loss');
-  draw(); updateResignBtn();
-  if (mode === 'online') {
-    const mc = lastMoves + 1;
-    const winner_code = loser === 1 ? 2 : 1;
-    const {bk,wh} = getScore(board);
-    const st = {board, turn, moves: mc, lastMove, winner: winner_code};
-    sb(`/rest/v1/rooms?id=eq.${roomId}`, {method:'PATCH', body:JSON.stringify({state:st, updated_at:new Date().toISOString()})}).catch(()=>{});
+// Single place that finishes a game in every mode. w: 1=black,2=white,3=draw.
+// reason: 'normal'|'resign'|'timeout'; loser: color that resigned / timed out.
+function showResult(w, reason, loser) {
+  gameOver=true; stopTimer(); cpuBusy=false;
+  if (cpuTid) { clearTimeout(cpuTid); cpuTid = null; }
+  const {bk,wh}=getScore(board);
+  const who = p => mode==='local' ? colorName(p) : (p===myColor ? T('you') : (mode==='cpu' ? T('cpu') : T('opp')));
+  const resMsg = () => {
+    if (w===3) return T('draw');
+    if (mode==='local') return w===1 ? T('bWins') : T('wWins');
+    if (w===myColor) return T('win');
+    return mode==='cpu' ? T('cpuWin') : T('opWin');
+  };
+  const head = () => reason==='resign' ? T('resignedBy',{p:who(loser)})
+                    : reason==='timeout' ? T('timeoutBy',{p:who(loser)}) : T('end');
+  setStatus(() => lang==='ja' ? `${head()} — ${resMsg()}  (黒:${bk} 白:${wh})`
+                              : `${head()} — ${resMsg()}  (B:${bk} W:${wh})`);
+  if(window.SND){
+    if (w===3) SND.sfx.lose();
+    else if (mode==='local' || w===myColor) SND.sfx.win();
+    else SND.sfx.lose();
   }
-  if (pollTid) { clearInterval(pollTid); pollTid=null; }
+  if (mode!=='local') reportResult(w===3?'draw':w===myColor?'win':'loss');
+  draw(); updateButtons();
+}
+
+async function doResign() {
+  if (gameOver) return;
+  if (mode==='online' && (!roomId || waitingGuest || busyNet)) return;
+  if (!confirm(T('resignMsg'))) return;
+  if (gameOver) return;
+  const loser = mode==='local' ? turn : myColor;   // in local 2P the side to move resigns
+  if (mode === 'online') {
+    const prev = lastMoves, mc = prev + 1;
+    const st = {board, turn, moves: mc, lastMove, winner: 3-loser, reason:'resign', loser, pass:false, round, hostColor};
+    busyNet = true; updateButtons(); draw();
+    lastMoves = mc;
+    const ok = await pushState(st, prev);
+    busyNet = false;
+    if (!ok) { updateButtons(); draw(); return; }   // resynced; game goes on
+  }
+  showResult(3-loser, 'resign', loser);
 }
 
 // Canvas interaction
-canvas.addEventListener('click', e => {
+function cellFrom(x, y) {
   const rect=canvas.getBoundingClientRect(), sc=SZ/rect.width;
-  const c=Math.floor((e.clientX-rect.left)*sc/CELL);
-  const r=Math.floor((e.clientY-rect.top)*sc/CELL);
+  return { c: Math.floor((x-rect.left)*sc/CELL), r: Math.floor((y-rect.top)*sc/CELL) };
+}
+canvas.addEventListener('click', e => {
+  const {r,c}=cellFrom(e.clientX,e.clientY);
   if (r>=0&&r<BS&&c>=0&&c<BS) doPlace(r,c);
 });
 canvas.addEventListener('touchend', e => {
   e.preventDefault();
-  const rect=canvas.getBoundingClientRect(), sc=SZ/rect.width;
   const t=e.changedTouches[0];
-  const c=Math.floor((t.clientX-rect.left)*sc/CELL);
-  const r=Math.floor((t.clientY-rect.top)*sc/CELL);
+  const {r,c}=cellFrom(t.clientX,t.clientY);
   if (r>=0&&r<BS&&c>=0&&c<BS) doPlace(r,c);
 },{passive:false});
 
 document.getElementById('btn-resign').addEventListener('click', doResign);
+document.getElementById('btn-again').addEventListener('click', () => {
+  if (mode==='online') doRematch(); else startCpu();
+});
+document.getElementById('time-sel').addEventListener('change', () => { if (mode!=='online') startCpu(); });
 
 // Mode buttons
 function setModeBtns(activeId){
   ['btn-cpu','btn-local','btn-online'].forEach(id=>
     document.getElementById(id).classList.toggle('active', id===activeId));
 }
-document.getElementById('btn-cpu').addEventListener('click',()=>{
-  mode='cpu';
-  setModeBtns('btn-cpu');
+function stopPoll() { if (pollTid) { clearInterval(pollTid); pollTid=null; } }
+function startPoll() { stopPoll(); pollTid = setInterval(pollRoom, POLL_MS); }
+function leaveRoom() {
+  stopPoll();
+  // A room nobody joined yet is useless: remove it (best effort).
+  if (roomId && myRole==='host' && waitingGuest) {
+    sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'DELETE',headers:{Prefer:'return=minimal'}}).catch(()=>{});
+  }
+  roomId=null; myRole=null; waitingGuest=false; busyNet=false; lastMoves=-1; round=1; hostColor=1;
+}
+function resetOnlinePanel() {
+  document.getElementById('btn-create').style.display='';
+  document.getElementById('join-row').style.display='';
+  document.getElementById('code-display').style.display='none';
+  setOnlineMsg('');
+}
+function leaveOnline(newMode, btnId) {
+  leaveRoom();
+  mode=newMode;
+  setModeBtns(btnId);
   document.getElementById('online-panel').classList.remove('open');
   document.getElementById('time-row').style.display = 'flex';
-  document.getElementById('diff-row').style.display = 'flex';
-  if (pollTid) { clearInterval(pollTid); pollTid=null; }
+  document.getElementById('diff-row').style.display = newMode==='cpu' ? 'flex' : 'none';
   startCpu();
-});
-document.getElementById('btn-local').addEventListener('click',()=>{
-  mode='local';
-  setModeBtns('btn-local');
-  document.getElementById('online-panel').classList.remove('open');
-  document.getElementById('time-row').style.display = 'flex';
-  document.getElementById('diff-row').style.display = 'none';   // no CPU → no difficulty
-  if (pollTid) { clearInterval(pollTid); pollTid=null; }
-  startCpu();                       // same board reset; both sides are human
-  setStatus(T('blackTurn'));
-});
+}
+document.getElementById('btn-cpu').addEventListener('click',()=>leaveOnline('cpu','btn-cpu'));
+document.getElementById('btn-local').addEventListener('click',()=>leaveOnline('local','btn-local'));
 document.getElementById('btn-online').addEventListener('click',()=>{
-  mode='online'; gameOver=true;
+  if (mode==='online') return;
+  if (cpuTid) { clearTimeout(cpuTid); cpuTid = null; }
+  leaveRoom();
+  mode='online'; gameOver=true; cpuBusy=false; myColor=1; lastMove=null;
   setModeBtns('btn-online');
   document.getElementById('online-panel').classList.add('open');
   document.getElementById('time-row').style.display = 'none';
   document.getElementById('diff-row').style.display = 'none';
-  stopTimer(); updateTimerDisplay();
-  setStatus(T('createLabel'));
-  board=initBoard(); updScore(); draw(); updateResignBtn();
+  resetOnlinePanel();
+  stopTimer(); timeMode='none'; updateTimerDisplay();
+  setStatus(()=>T('createLabel'));
+  board=initBoard(); turn=1; validMoves=[]; updScore(); draw(); updateButtons();
 });
 
 // Online: Create room
 document.getElementById('btn-create').addEventListener('click', async () => {
+  const btn=document.getElementById('btn-create');
+  if (btn.disabled) return;
+  leaveRoom();
   const code=genCode(), tok=genTok();
-  roomId=code; myRole='host'; myColor=1; lastMoves=0; resultReported=false;
-  const state={board:initBoard(),turn:1,moves:0,winner:0,lastMove:null};
+  const state={board:initBoard(),turn:1,moves:0,winner:0,lastMove:null,round:1,hostColor:1};
+  btn.disabled=true;
   try {
     await sb('/rest/v1/rooms',{method:'POST',body:JSON.stringify({id:code,game:GAME,state,player1_token:tok,status:'waiting'})});
+    roomId=code; myRole='host'; myColor=1; lastMoves=0; round=1; hostColor=1; resultReported=false; waitingGuest=true;
     document.getElementById('room-code').textContent=code;
     document.getElementById('code-display').style.display='block';
-    document.getElementById('online-msg').textContent=T('waiting');
-    board=initBoard(); turn=1; gameOver=true; validMoves=[];
-    updScore(); draw(); updateResignBtn();
-    pollTid = setInterval(pollRoom, 2000);
-  } catch(e) { document.getElementById('online-msg').textContent=T('createFail')+e.message; }
+    document.getElementById('btn-create').style.display='none';
+    document.getElementById('join-row').style.display='none';
+    setOnlineMsg(()=>T('waiting'));
+    board=initBoard(); turn=1; gameOver=true; validMoves=[]; lastMove=null;
+    setStatus(()=>T('waiting'));
+    updScore(); draw(); updateButtons();
+    startPoll();
+  } catch(e) { setOnlineMsg(T('createFail')+e.message, true); }
+  btn.disabled=false;
 });
 
 // Online: Join room
 document.getElementById('btn-join').addEventListener('click', async () => {
+  const btn=document.getElementById('btn-join');
+  if (btn.disabled) return;
   const code=document.getElementById('code-input').value.trim().toUpperCase();
-  if (code.length!==6) { alert(T('enter6')); return; }
+  if (!/^[A-Z0-9]{6}$/.test(code)) { setOnlineMsg(()=>T('enter6'), true); return; }
   const tok=genTok();
+  btn.disabled=true;
+  setOnlineMsg(()=>T('connecting'));
   try {
     const rows=await sb(`/rest/v1/rooms?id=eq.${code}&game=eq.${GAME}`);
-    if (!rows||!rows.length) { alert(T('roomNotFound')); return; }
+    if (!rows||!rows.length) { setOnlineMsg(()=>T('roomNotFound'), true); btn.disabled=false; return; }
     const room=rows[0];
-    if (room.status!=='waiting') { alert(T('roomStarted')); return; }
+    if (room.status!=='waiting') { setOnlineMsg(()=>T('roomStarted'), true); btn.disabled=false; return; }
     // Atomic claim: only succeeds while the room is still 'waiting', so two
     // simultaneous joiners can't both take the guest seat.
-    const claimed=await sb(`/rest/v1/rooms?id=eq.${code}&status=eq.waiting`,{method:'PATCH',body:JSON.stringify({player2_token:tok,status:'playing'})});
-    if(!claimed||!claimed.length){ alert(T('roomStarted')); return; }
-    roomId=code; myRole='guest'; myColor=2; lastMoves=0; resultReported=false;
-    const st=room.state;
-    board=st.board; turn=st.turn; gameOver=false; lastMove=st.lastMove||null;
-    validMoves=validFor(board,turn);
-    document.getElementById('online-msg').textContent=T('joined');
-    setStatus(turn===myColor?T('yourTurnW'):T('oppTurnB'));
-    updScore(); draw(); updateResignBtn();
-    pollTid = setInterval(pollRoom, 2000);
-  } catch(e) { document.getElementById('online-msg').textContent=T('joinFail')+e.message; }
+    const claimed=await sb(`/rest/v1/rooms?id=eq.${code}&status=eq.waiting`,{method:'PATCH',body:JSON.stringify({player2_token:tok,status:'playing',updated_at:new Date().toISOString()})});
+    if(!claimed||!claimed.length){ setOnlineMsg(()=>T('roomStarted'), true); btn.disabled=false; return; }
+    leaveRoom();
+    roomId=code; myRole='guest'; resultReported=false; waitingGuest=false;
+    document.getElementById('btn-create').style.display='none';
+    document.getElementById('join-row').style.display='none';
+    applyRoomState(claimed[0].state || room.state, true);
+    setOnlineMsg(()=>T('youAre',{c:colorName(myColor)}) + ' — ' + T('roomCode') + ' ' + code);
+    startPoll();
+  } catch(e) { setOnlineMsg(T('joinFail')+e.message, true); }
+  btn.disabled=false;
 });
+
+// Apply a room state received from the server. force: apply even if it is not newer.
+function applyRoomState(st, force) {
+  if (!st || !st.board) return;
+  const rd = st.round || 1, mv = st.moves || 0;
+  if (!force) {
+    if (rd < round) return;
+    if (rd === round && mv <= lastMoves) return;
+  }
+  const newRound = rd !== round;
+  const prevBoard = board;
+  round = rd; lastMoves = mv; hostColor = st.hostColor || 1;
+  myColor = myRole==='host' ? hostColor : 3-hostColor;
+  board = st.board; turn = st.turn; lastMove = st.lastMove || null;
+  validMoves = validFor(board, turn);
+  if (newRound || force) { resultReported = newRound ? false : resultReported; gameOver = false; busyNet = false; }
+  if (newRound && mv === 0) GAMEKIT.toast(T('rematchStart',{c:colorName(myColor)}), 3000);
+  updScore();
+  if (st.winner > 0) {
+    if (!gameOver) showResult(st.winner, st.reason || 'normal', st.loser || 0);
+    else { draw(); updateButtons(); }
+    return;
+  }
+  gameOver = false;
+  if (!force && !newRound && prevBoard && window.SND) SND.sfx.flip();
+  if (st.pass && turn !== myColor) { setStatus(()=>T('youPass')); GAMEKIT.toast(T('youPass')); }
+  else setStatus(turnStatus);
+  draw(); updateButtons();
+}
 
 async function pollRoom() {
   if (!roomId) return;
+  const rid = roomId;
   try {
-    const rows=await sb(`/rest/v1/rooms?id=eq.${roomId}`);
-    if (!rows||!rows.length) return;
+    const rows=await sb(`/rest/v1/rooms?id=eq.${rid}`);
+    if (rid !== roomId) return;              // left / switched room while waiting
+    if (!rows||!rows.length) {
+      stopPoll(); gameOver=true; roomId=null; waitingGuest=false;
+      setStatus(()=>T('roomClosed')); setOnlineMsg(()=>T('roomClosed'), true);
+      draw(); updateButtons(); return;
+    }
     const room=rows[0], st=room.state;
-    if (myRole==='host' && room.status==='playing' && gameOver) {
-      gameOver=false; board=initBoard(); turn=1; lastMove=null;
-      validMoves=validFor(board,1);
-      document.getElementById('online-msg').textContent=T('connected');
-      setStatus(T('yourTurnB'));
-      updScore(); draw(); updateResignBtn(); return;
+    if (waitingGuest) {
+      if (room.status!=='playing') return;
+      waitingGuest=false;
+      setOnlineMsg(()=>T('connected'));
+      applyRoomState(st, true);
+      return;
     }
-    const rm=st.moves||0;
-    if (rm > lastMoves) {
-      lastMoves=rm; board=st.board; turn=st.turn; lastMove=st.lastMove||null;
-      gameOver=st.winner>0; validMoves=validFor(board,turn);
-      if (st.winner>0) {
-        const {bk,wh}=getScore(board);
-        const won=st.winner===myColor;
-        const omsg=st.winner===3?T('draw'):won?T('win'):T('opWin');
-        if(lang==='ja') setStatus(`ゲーム終了 — ${omsg}  (黒:${bk} 白:${wh})`);
-        else setStatus(`Game over — ${omsg}  (B:${bk} W:${wh})`);
-        reportResult(st.winner===3?'draw':won?'win':'loss');
-        clearInterval(pollTid); pollTid=null;
-      } else {
-        setStatus(turn===myColor?(myColor===1?T('yourTurnB'):T('yourTurnW')):(myColor===1?T('oppTurnW'):T('oppTurnB')));
-      }
-      updScore(); draw(); updateResignBtn();
-    }
-  } catch(e) { console.error('poll', e); }
+    if (busyNet) return;
+    applyRoomState(st, false);
+  } catch(e) { console.warn('poll', e); }
 }
 
-async function pushMove(r,c,p,nb,mc) {
+function buildState(nb, p, mc) {
   const bm=validFor(nb,1), wm=validFor(nb,2);
   let winner=0;
   if (!bm.length&&!wm.length) { const {bk,wh}=getScore(nb); winner=bk>wh?1:wh>bk?2:3; }
   const nt=3-p, nv=validFor(nb,nt);
   const actualTurn=nv.length>0?nt:p;
-  const st={board:nb,turn:actualTurn,moves:mc,lastMove:{r,c},winner};
-  try { await sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'PATCH',body:JSON.stringify({state:st,updated_at:new Date().toISOString()})}); lastMoves=mc; } catch(e){console.error(e);}
+  return {board:nb,turn:actualTurn,moves:mc,lastMove,winner,reason:'normal',loser:0,
+          pass:!winner&&actualTurn===p,round,hostColor};
+}
+
+// Conditional write: only succeeds if the server still holds move `prev` of this round.
+// Writes are queued so they reach the server in order. Resolves true on success.
+function pushState(st, prev) {
+  const rid = roomId, rd = round;
+  const p = pushQ.then(async () => {
+    if (rid !== roomId) return false;
+    try {
+      const rows = await sb(`/rest/v1/rooms?id=eq.${rid}&state->>moves=eq.${prev}&state->>round=eq.${rd}`,
+        {method:'PATCH',body:JSON.stringify({state:st,updated_at:new Date().toISOString()})});
+      if (rows && rows.length) return true;
+    } catch(e) { console.warn('push', e); }
+    await resync(rid);
+    return false;
+  });
+  pushQ = p.catch(()=>false);
+  return p;
+}
+async function resync(rid) {
+  try {
+    const rows = await sb(`/rest/v1/rooms?id=eq.${rid}`);
+    if (rid !== roomId || !rows || !rows.length) return;
+    GAMEKIT.toast(T('syncErr'));
+    applyRoomState(rows[0].state, true);
+  } catch(e) { console.warn('resync', e); }
+}
+
+// Online rematch: either player may start it. The write is conditional on the current round,
+// so if both press at once only one new game is created; the other side follows via polling.
+async function doRematch() {
+  if (mode!=='online' || !roomId || !gameOver || waitingGuest) return;
+  const btn=document.getElementById('btn-again');
+  btn.disabled=true;
+  const nh = 3-hostColor;
+  const st = {board:initBoard(),turn:1,moves:0,winner:0,reason:'normal',loser:0,pass:false,lastMove:null,round:round+1,hostColor:nh};
+  try {
+    const rows = await sb(`/rest/v1/rooms?id=eq.${roomId}&state->>round=eq.${round}`,
+      {method:'PATCH',body:JSON.stringify({state:st,updated_at:new Date().toISOString()})});
+    if (rows && rows.length) applyRoomState(rows[0].state, false);
+    else await pollRoom();
+  } catch(e) { console.warn('rematch', e); GAMEKIT.toast(T('syncErr')); }
+  btn.disabled=false;
 }
 
 function genCode(){const ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:6},()=>ch[Math.floor(Math.random()*ch.length)]).join('');}
 function genTok(){return Math.random().toString(36).slice(2)+Date.now().toString(36);}
 
 async function sb(path,opts={}) {
-  const r=await fetch(SUPABASE_URL+path,{headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Content-Type':'application/json','Prefer':'return=representation',...opts.headers},...opts});
-  if (!r.ok&&r.status!==201) throw new Error(await r.text());
+  const r=await fetch(SUPABASE_URL+path,{...opts,headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Content-Type':'application/json','Prefer':'return=representation',...(opts.headers||{})}});
+  if (!r.ok) throw new Error(await r.text());
   const t=await r.text(); return t?JSON.parse(t):null;
 }
-
-// Ratings
-initRatings({ game: GAME, sb, t: T, lang: () => lang });
-document.getElementById('help-toggle').addEventListener('click',()=>document.getElementById('help-panel').classList.toggle('open'));
 
 // Init
 resize();

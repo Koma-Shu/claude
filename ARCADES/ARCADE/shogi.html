@@ -3,30 +3,35 @@
 <head>
   <meta charset="UTF-8">
 <script src="../../sbauth.js"></script>
-<script src="../../ratings.js"></script>
+<script src="../../gamekit.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>SHOGI</title>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
-    body { background:#0d0d1a; min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px 10px; font-family:'Courier New',monospace; color:#eee; user-select:none; }
+    body { background:#0d0d1a; min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px 10px 120px; font-family:'Courier New',monospace; color:#eee; user-select:none; }
     h1 { font-size:1.8rem; letter-spacing:4px; color:#cc88ff; margin-bottom:6px; text-shadow:0 0 20px rgba(204,136,255,0.4); }
     #info-row { display:flex; gap:12px; margin-bottom:4px; align-items:center; }
     .hand-box { display:flex; gap:4px; align-items:center; padding:4px 10px; border-radius:10px; border:1px solid #222; background:#13131f; min-height:30px; flex-wrap:wrap; }
     .hand-box.active { border-color:#cc88ff; }
     .hand-label { font-size:0.6rem; color:#555; margin-right:4px; }
-    .hand-piece { font-size:0.8rem; cursor:pointer; padding:2px 3px; border-radius:4px; border:1px solid transparent; }
-    .hand-piece:hover { border-color:#cc88ff; background:#1a0a2a; }
+    .hand-piece { font-size:1rem; cursor:pointer; padding:3px 6px; border-radius:4px; border:1px solid transparent; min-width:28px; text-align:center; }
+    .hand-box:not(.active) .hand-piece { cursor:default; opacity:.75; }
+    .hand-box.active .hand-piece:hover { border-color:#cc88ff; background:#1a0a2a; }
     .hand-piece.selected { border-color:#cc88ff; background:#1a0a2a; }
-    #status { font-size:0.78rem; color:#666; margin-bottom:6px; height:1.2em; text-align:center; letter-spacing:1px; min-width:200px; }
-    #mode-buttons { display:flex; gap:10px; margin-bottom:8px; }
+    #status { font-size:0.8rem; color:#777; margin:4px 0 6px; min-height:1.3em; text-align:center; letter-spacing:1px; min-width:200px; max-width:100%; padding:3px 10px; border-radius:6px; border:1px solid transparent; }
+    #status.hot { color:#cc88ff; border-color:#4a2a6a; background:#140a22; }
+    #status.end { color:#ffd27a; border-color:#5a4a1a; background:#1a1408; }
+    #mode-buttons { display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; justify-content:center; }
     .mbtn { padding:7px 18px; border-radius:6px; border:1px solid #333; background:#13131f; color:#666; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:1px; transition:all .15s; }
     .mbtn:hover { border-color:#555; color:#aaa; }
     .mbtn.active { border-color:#cc88ff; color:#cc88ff; background:#0f0020; }
-    #diff-row { display:flex; gap:6px; margin-bottom:8px; }
+    #diff-row { display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap; justify-content:center; }
+    @media (max-width:420px){ .mbtn { padding:7px 10px; } }
+    @media (max-width:560px){ body { padding-top:50px; } h1 { font-size:1.45rem; letter-spacing:3px; } }
+    #online-panel.in-room #btn-create, #online-panel.in-room #join-row { display:none; }
     .dbtn { padding:5px 14px; border-radius:6px; border:1px solid #333; background:#13131f; color:#555; font-family:'Courier New',monospace; font-size:0.72rem; cursor:pointer; transition:all .15s; }
     .dbtn:hover { border-color:#555; color:#aaa; }
     .dbtn.active { border-color:#cc88ff; color:#cc88ff; background:#0f0020; }
-    #lang-btn { position:fixed; top:14px; left:14px; background:#1e1e2e; border:1px solid #444; border-radius:6px; color:#888; font-family:'Courier New',monospace; font-size:0.72rem; padding:5px 10px; cursor:pointer; z-index:10; }
     #online-panel { display:none; flex-direction:column; align-items:center; gap:10px; background:#13131f; border:1px solid #222; border-radius:10px; padding:14px; width:100%; max-width:320px; margin-bottom:10px; }
     #online-panel.open { display:flex; }
     .obtn { width:100%; padding:9px; border-radius:6px; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:1px; border:none; }
@@ -37,9 +42,15 @@
     #join-row { display:flex; gap:8px; width:100%; }
     #code-input { flex:1; background:#0d0d1a; border:1px solid #333; border-radius:6px; color:#ccc; font-family:'Courier New',monospace; font-size:1rem; padding:7px; text-transform:uppercase; text-align:center; letter-spacing:4px; }
     #btn-join { padding:7px 14px; background:#100a1f; color:#aa88ff; border:1px solid #aa88ff; border-radius:6px; font-family:'Courier New',monospace; cursor:pointer; font-size:0.78rem; }
-    #online-msg { font-size:0.7rem; color:#555; text-align:center; }
+    #online-msg { font-size:0.72rem; color:#888; text-align:center; min-height:1em; }
+    #online-msg.err { color:#ff7766; }
+    .obtn:disabled, #btn-join:disabled { opacity:.4; cursor:default; }
+    #btn-rematch { display:none; margin:8px 0; padding:8px 22px; border-radius:6px; border:1px solid #cc88ff; background:#0f0020; color:#cc88ff; font-family:'Courier New',monospace; font-size:0.8rem; cursor:pointer; letter-spacing:2px; }
+    #btn-rematch:disabled { opacity:.5; cursor:default; }
+    #rating-slot { margin-top:16px; width:100%; max-width:480px; }
     #board-wrap { position:relative; margin-bottom:8px; }
-    canvas { display:block; cursor:pointer; }
+    canvas { display:block; cursor:pointer; touch-action:manipulation; }
+    canvas.locked { cursor:default; }
     #promo-modal { display:none; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:#1a0a2a; border:1px solid #cc88ff; border-radius:10px; padding:16px 20px; z-index:20; text-align:center; white-space:nowrap; }
     #promo-modal.open { display:block; }
     .promo-title { font-size:0.7rem; color:#888; margin-bottom:10px; }
@@ -48,26 +59,6 @@
     .promo-btn:hover { background:#1a0a2a; }
     #btn-resign { display:none; margin-bottom:8px; padding:7px 22px; border-radius:6px; border:1px solid #884422; background:#1a0a00; color:#cc6644; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:2px; }
     #btn-resign:hover { border-color:#ff6644; color:#ff6644; }
-    #help-toggle { position:fixed; top:14px; right:14px; background:#1e1e2e; border:1px solid #444; border-radius:6px; color:#888; font-family:'Courier New',monospace; font-size:0.72rem; padding:5px 10px; cursor:pointer; z-index:10; }
-    #help-panel { display:none; position:fixed; top:44px; right:14px; background:#13131f; border:1px solid #333; border-radius:8px; padding:14px 16px; z-index:10; min-width:220px; font-size:0.72rem; max-height:80vh; overflow-y:auto; }
-    #help-panel.open { display:block; }
-    .hp-t { font-size:0.6rem; letter-spacing:3px; color:#555; margin-bottom:8px; }
-    .hp-n { color:#444; line-height:2; }
-    #rating-section { margin-top:16px; width:100%; max-width:480px; border-top:1px solid #222; padding-top:14px; }
-    #rtoggle { cursor:pointer; font-size:0.8rem; color:#555; letter-spacing:2px; text-align:center; padding:6px; }
-    #rtoggle:hover { color:#cc88ff; }
-    #rform { display:none; margin-top:12px; }
-    #rform.open { display:block; }
-    #star-input { display:flex; gap:6px; justify-content:center; margin-bottom:10px; }
-    .star { font-size:1.8rem; cursor:pointer; color:#333; }
-    .star.active { color:#ffd700; }
-    #cmt { width:100%; background:#0d0d1a; border:1px solid #333; border-radius:6px; color:#ccc; font-family:'Courier New',monospace; font-size:0.78rem; padding:8px; resize:vertical; min-height:60px; margin-bottom:10px; }
-    #rsub { display:block; width:100%; padding:9px; background:linear-gradient(135deg,#cc88ff,#8844cc); border:none; border-radius:6px; color:#fff; font-family:'Courier New',monospace; font-size:0.8rem; letter-spacing:2px; cursor:pointer; font-weight:bold; }
-    #rlist { margin-top:14px; }
-    .ri { border-top:1px solid #1a1a2a; padding:8px 0; font-size:0.75rem; }
-    .rs { color:#ffd700; } .rd { color:#444; margin-left:8px; font-size:0.65rem; } .rc { color:#777; margin-top:4px; }
-    .avg-d { text-align:center; font-size:0.8rem; color:#666; margin-bottom:6px; }
-    .avg-d span { color:#ffd700; }
     .back { display:block; margin-top:14px; font-size:0.75rem; color:#444; text-decoration:none; letter-spacing:2px; text-align:center; }
     .back:hover { color:#888; }
   </style>
@@ -75,15 +66,7 @@
 <script src="../../track.js"></script>
 </head>
 <body>
-<button id="lang-btn">EN</button>
 <h1>将棋 / SHOGI</h1>
-<div id="info-row">
-  <div>
-    <div style="font-size:0.6rem;color:#555;margin-bottom:2px" id="lbl-gote-hand">後手（上）持ち駒</div>
-    <div class="hand-box" id="hand-gote"></div>
-  </div>
-</div>
-<div id="status">vs CPU モード</div>
 <div id="mode-buttons">
   <button class="mbtn active" id="btn-cpu">vs CPU</button>
   <button class="mbtn" id="btn-local">👥 <span id="lbl-local">ローカル 2P</span></button>
@@ -107,6 +90,13 @@
   </div>
   <div id="online-msg"></div>
 </div>
+<div id="info-row">
+  <div>
+    <div style="font-size:0.6rem;color:#555;margin-bottom:2px" id="lbl-gote-hand">後手（上）持ち駒</div>
+    <div class="hand-box" id="hand-gote"></div>
+  </div>
+</div>
+<div id="status">vs CPU モード</div>
 <div id="board-wrap">
   <canvas id="c"></canvas>
   <div id="promo-modal">
@@ -122,115 +112,101 @@
   <div class="hand-box" id="hand-sente"></div>
 </div>
 <button id="btn-resign" style="margin-top:8px">投了</button>
-<button id="help-toggle">? ルール</button>
-<div id="help-panel">
-  <div class="hp-t">SHOGI PIECES</div>
-  <div class="hp-n" id="help-content">
-    王/玉 OU — 8方向1マス（王将）<br>
-    飛 HI — 縦横（飛車）<br>
-    角 KA — 斜め（角行）<br>
-    金 KI — 前後左右+斜め前<br>
-    銀 GI — 前3方向+斜め後ろ<br>
-    桂 KE — 前方2マス+左右1マス<br>
-    香 KY — 前方のみ複数マス<br>
-    歩 FU — 前方1マス<br>
-    ─ 成り駒は金と同じ動き<br>
-    ─ 馬（角成）= 角+1歩<br>
-    ─ 竜（飛成）= 飛+斜め1歩<br><br>
-    ● 相手の陣地（3段目）で成れる<br>
-    ● 取った駒を自分の駒として使える（打ち）<br>
-    ● 王を詰めた方が勝ち
-  </div>
-</div>
-<div id="rating-section">
-  <div class="avg-d" id="avg-d"></div>
-  <div id="rtoggle">★ <span id="lbl-rate">このゲームを評価する</span></div>
-  <div id="rform">
-    <div id="star-input">
-      <span class="star" data-v="1">★</span><span class="star" data-v="2">★</span>
-      <span class="star" data-v="3">★</span><span class="star" data-v="4">★</span>
-      <span class="star" data-v="5">★</span>
-    </div>
-    <textarea id="cmt" placeholder="コメント（任意）..."></textarea>
-    <button id="rsub">送信</button>
-  </div>
-  <div id="rlist"></div>
-</div>
+<button id="btn-rematch">再戦</button>
+<div id="rating-slot"></div>
 <a href="arcade.html" class="back">← ARCADE</a>
 
 <script>
 const LANG={
   ja:{yourTurn:'▲ あなたの番（先手）',cpuThink:'CPU 思考中...',win:'あなたの勝ち！🎉',cpuWin:'CPU の勝ち（詰み）',opWin:'相手の勝ち（詰み）',resign:'投了',resignMsg:'投了しますか？',weak:'弱い',normal:'普通',strong:'強い',
       senteTurn:'▲ 先手の番',goteTurn:'▽ 後手の番',
-      yourTurnS:'▲ あなたの番',yourTurnG:'▽ あなたの番',
-      oppTurnS:'▲ 相手の番',oppTurnG:'▽ 相手の番',
+      yourTurnS:'▲ あなたの番（先手）',yourTurnG:'▽ あなたの番（後手）',
+      oppTurnS:'▲ 相手の番（先手）',oppTurnG:'▽ 相手の番（後手）',
       onlineMode:'オンライン 2P',localMode:'ローカル 2P',
-      sWins:'先手の勝ち！',gWins:'後手の勝ち！',helpBtn:'? ルール',
-      rateGame:'このゲームを評価する',roomCode:'ルームコード',shareCode:'相手にこのコードを伝えてください',
-      codePlaceholder:'コードを入力',joinBtn:'参加',submitBtn:'送信',commentPlaceholder:'コメント（任意）...',
-      noRatings:'まだ評価がありません',enter6:'6文字のコードを入力してください',
-      roomNotFound:'ルームが見つかりません',roomStarted:'このルームは既に開始済みです',
+      sWins:'先手の勝ち！（詰み）',gWins:'後手の勝ち！（詰み）',check:'— 王手！',
+      roomCode:'ルームコード',shareCode:'相手にこのコードを伝えてください',
+      codePlaceholder:'コードを入力',joinBtn:'参加',
+      enter6:'6文字のコードを入力してください',
+      roomNotFound:'ルームが見つかりません',roomStarted:'このルームは満員か、既に開始済みです',
       createRoom:'ルームを作成（あなたが先手）',waiting:'相手の接続を待っています...',
-      connected:'相手が接続しました！あなたは先手',joined:'接続しました！あなたは後手',
+      connected:'相手が接続しました！あなたは先手（▲・下側）',joined:'接続しました！あなたは後手（▽・下側に表示）',
       createLabel:'ルームを作成するか参加してください',createFail:'作成失敗: ',joinFail:'参加失敗: ',
-      resignWin:'投了 — {w}の勝ち！',gameEnd:'ゲーム終了 — {msg}',
+      resignWin:'投了 — {w}の勝ち！',oppResigned:'相手が投了しました — あなたの勝ち！🎉',youResigned:'投了しました — 相手の勝ち',
       senteLabel:'先手',goteLabel:'後手',
       promoTitle:'成りますか？',promoYes:'成る',promoNo:'成らない',
       goteHandLabel:'後手（上）持ち駒',senteHandLabel:'先手（下）持ち駒',
+      cpuHandLabel:'CPU（後手）持ち駒',myHandLabel:'あなた（先手）持ち駒',
+      oppHand:'相手（{s}）の持ち駒',myHand:'あなた（{s}）の持ち駒',
       handNone:'なし',
-      helpContent:'王/玉 OU — 8方向1マス<br>飛 HI — 縦横（飛車）<br>角 KA — 斜め（角行）<br>金 KI — 前後左右+斜め前<br>銀 GI — 前3方向+斜め後ろ<br>桂 KE — 前方2マス+左右1マス<br>香 KY — 前方のみ複数マス<br>歩 FU — 前方1マス<br>─ 成り駒は金と同じ動き<br>─ 馬（角成）= 角+1歩<br>─ 竜（飛成）= 飛+斜め1歩<br><br>● 相手の陣地（3段目）で成れる<br>● 取った駒を自分の駒として使える（打ち）<br>● 王を詰めた方が勝ち'},
+      again:'もう一度',rematch:'再戦（新しい対局）',rematchReq:'再戦をリクエスト',rematchWait:'ホストの再戦開始を待っています...',
+      rematchAsked:'相手が再戦を希望しています',rematchStarted:'再戦開始！',pushFail:'通信エラー: 手を送信できませんでした',
+      stale:'（相手の応答がありません）',pushRetry:'通信エラー: 再送信しています...',
+      oppLeft:'相手が退出しました',leftWin:'相手が退出しました — あなたの勝ち！',leftLoss:'退出しました — 相手の勝ち',
+      prevResult:'前局: {r}'},
   en:{yourTurn:'▲ Your turn (Sente)',cpuThink:'CPU thinking...',win:'You win! 🎉',cpuWin:'CPU wins (checkmate)',opWin:'Opponent wins (checkmate)',resign:'Resign',resignMsg:'Resign?',weak:'Weak',normal:'Normal',strong:'Strong',
       senteTurn:'▲ Sente\'s turn',goteTurn:'▽ Gote\'s turn',
-      yourTurnS:'▲ Your turn',yourTurnG:'▽ Your turn',
-      oppTurnS:'▲ Opponent\'s turn',oppTurnG:'▽ Opponent\'s turn',
+      yourTurnS:'▲ Your turn (Sente)',yourTurnG:'▽ Your turn (Gote)',
+      oppTurnS:'▲ Opponent\'s turn (Sente)',oppTurnG:'▽ Opponent\'s turn (Gote)',
       onlineMode:'Online 2P',localMode:'Local 2P',
-      sWins:'Sente wins!',gWins:'Gote wins!',helpBtn:'? Rules',
-      rateGame:'Rate this game',roomCode:'Room Code',shareCode:'Share this code with opponent',
-      codePlaceholder:'Enter code',joinBtn:'Join',submitBtn:'Submit',commentPlaceholder:'Comment (optional)...',
-      noRatings:'No ratings yet',enter6:'Enter a 6-character code',
-      roomNotFound:'Room not found',roomStarted:'This room has already started',
+      sWins:'Sente wins! (checkmate)',gWins:'Gote wins! (checkmate)',check:'— Check!',
+      roomCode:'Room Code',shareCode:'Share this code with opponent',
+      codePlaceholder:'Enter code',joinBtn:'Join',
+      enter6:'Enter a 6-character code',
+      roomNotFound:'Room not found',roomStarted:'This room is full or has already started',
       createRoom:'Create room (you play Sente)',waiting:'Waiting for opponent...',
-      connected:'Opponent joined! You play Sente',joined:'Connected! You play Gote',
+      connected:'Opponent joined! You play Sente (▲, bottom)',joined:'Connected! You play Gote (▽, shown at the bottom)',
       createLabel:'Create or join a room',createFail:'Create failed: ',joinFail:'Join failed: ',
-      resignWin:'Resigned — {w} wins!',gameEnd:'Game over — {msg}',
+      resignWin:'Resigned — {w} wins!',oppResigned:'Opponent resigned — you win! 🎉',youResigned:'You resigned — opponent wins',
       senteLabel:'Sente',goteLabel:'Gote',
       promoTitle:'Promote?',promoYes:'Promote',promoNo:'No promote',
       goteHandLabel:'Gote (top) hand',senteHandLabel:'Sente (bottom) hand',
+      cpuHandLabel:'CPU (Gote) hand',myHandLabel:'Your (Sente) hand',
+      oppHand:'Opponent ({s}) hand',myHand:'Your ({s}) hand',
       handNone:'none',
-      helpContent:'OU — King: 8 directions 1 sq<br>HI — Rook: ranks &amp; files<br>KA — Bishop: diagonals<br>KI — Gold: forward 3 + sides + back<br>GI — Silver: forward 3 + diag back<br>KE — Knight: 2 fwd + 1 side<br>KY — Lance: forward only<br>FU — Pawn: 1 forward<br>─ Promoted pieces move like Gold<br>─ Horse (KA+)= Bishop + 1 step<br>─ Dragon (HI+) = Rook + diag 1 step<br><br>● Promote in opponent\'s territory (rows 1-3)<br>● Captured pieces can be dropped<br>● Checkmate the king to win'}
+      again:'Play again',rematch:'Rematch (new game)',rematchReq:'Request rematch',rematchWait:'Waiting for host to start the rematch...',
+      rematchAsked:'Opponent wants a rematch',rematchStarted:'Rematch started!',pushFail:'Network error: move could not be sent',
+      stale:'(opponent not responding)',pushRetry:'Network error: resending your move...',
+      oppLeft:'Opponent left the room',leftWin:'Opponent left — you win!',leftLoss:'You left — opponent wins',
+      prevResult:'Last game: {r}'}
 };
-let lang = localStorage.getItem('lang') || 'ja';
+const HELP={
+  ja:'<h3>駒の動き</h3><ul><li><b>王/玉</b> — 8方向に1マス</li><li><b>飛</b> — 縦横に何マスでも</li><li><b>角</b> — 斜めに何マスでも</li><li><b>金</b> — 前・斜め前・左右・後ろに1マス</li><li><b>銀</b> — 前・斜め前・斜め後ろに1マス</li><li><b>桂</b> — 2マス前の左右へ跳ぶ</li><li><b>香</b> — 前に何マスでも</li><li><b>歩</b> — 前に1マス</li><li>と・成香・成桂・成銀は金と同じ動き</li><li><b>馬</b>（角成）= 角＋縦横1マス、<b>竜</b>（飛成）= 飛＋斜め1マス</li></ul>'+
+     '<h3>ルール</h3><ul><li>敵陣（相手側3段）に入る・出る・中で動くと成れます（行き所のない駒は自動で成り）</li><li>取った駒は持ち駒として自分の手番に打てます（持ち駒をタップ→マスをタップ）</li><li>二歩・打ち歩詰め・行き所のない駒の打ちは禁止</li><li>相手の王を詰ませたら勝ち。指せる手が無くなった側の負け</li></ul>'+
+     '<h3>モード</h3><ul><li><b>vs CPU</b>：あなたが先手。難易度は弱い/普通/強い</li><li><b>ローカル 2P</b>：1台の端末で交互に指します（成績は記録されません）</li><li><b>オンライン 2P</b>：ルームを作成した人が先手、参加した人が後手。後手側は盤が反転して自分の駒が下に表示されます</li><li>対局終了後、ホストが「再戦」を押すと同じルームで新しい対局が始まります（先手・後手はそのまま）。ゲストは「再戦をリクエスト」でホストに知らせられます</li><li>対局中（1手以上指した後）にルームを抜けると負けになり、相手に通知されます</li></ul>',
+  en:'<h3>Pieces</h3><ul><li><b>King</b> (王) — 1 step in any direction</li><li><b>Rook</b> (飛) — any distance orthogonally</li><li><b>Bishop</b> (角) — any distance diagonally</li><li><b>Gold</b> (金) — forward, diag-forward, sideways, back</li><li><b>Silver</b> (銀) — forward, diag-forward, diag-back</li><li><b>Knight</b> (桂) — jumps 2 forward + 1 sideways</li><li><b>Lance</b> (香) — any distance forward</li><li><b>Pawn</b> (歩) — 1 forward</li><li>Promoted pawn/lance/knight/silver move like Gold</li><li><b>Horse</b> (馬) = Bishop + 1 orthogonal step, <b>Dragon</b> (竜) = Rook + 1 diagonal step</li></ul>'+
+     '<h3>Rules</h3><ul><li>A piece may promote when it moves into, out of, or within the far 3 ranks (forced when it could never move again)</li><li>Captured pieces go to your hand and can be dropped on your turn (tap the hand piece, then a square)</li><li>No two unpromoted pawns on a file, no pawn-drop checkmate, no drops where the piece could never move</li><li>Checkmate the king to win; a side with no legal move loses</li></ul>'+
+     '<h3>Modes</h3><ul><li><b>vs CPU</b>: you are Sente; Weak / Normal / Strong</li><li><b>Local 2P</b>: pass-and-play on one device (no stats recorded)</li><li><b>Online 2P</b>: the room creator plays Sente, the joiner plays Gote. Gote sees the board flipped so their own pieces are at the bottom</li><li>After a game, the host presses "Rematch" to start a new game in the same room (colors stay the same). The guest can press "Request rematch" to ask</li><li>Leaving the room during a game (after the first move) counts as a loss and the opponent is told</li></ul>'
+};
+let lang = GAMEKIT.lang();
 function T(k,vars={}){let s=LANG[lang][k]||LANG.ja[k]||k;Object.entries(vars).forEach(([v,val])=>s=s.replace('{'+v+'}',val));return s;}
+let onlineMsgKey='',onlineMsgExtra='',onlineMsgErr=false;
+function setOnlineMsg(key,extra='',err=false){
+  onlineMsgKey=key; onlineMsgExtra=extra; onlineMsgErr=err;
+  const el=document.getElementById('online-msg');
+  el.textContent=key?T(key)+extra:'';
+  el.classList.toggle('err',!!err);
+}
 function applyLang(){
-  document.getElementById('lang-btn').textContent=lang==='ja'?'EN':'JA';
   document.documentElement.lang=lang;
   document.getElementById('lbl-online').textContent=T('onlineMode');
   document.getElementById('lbl-local').textContent=T('localMode');
   document.getElementById('btn-create').textContent=T('createRoom');
   document.getElementById('btn-resign').textContent=T('resign');
-  document.getElementById('lbl-gote-hand').textContent=T('goteHandLabel');
-  document.getElementById('lbl-sente-hand').textContent=T('senteHandLabel');
   document.getElementById('lbl-roomcode').textContent=T('roomCode');
   document.getElementById('lbl-sharecode').textContent=T('shareCode');
   document.getElementById('code-input').placeholder=T('codePlaceholder');
   document.getElementById('btn-join').textContent=T('joinBtn');
-  document.getElementById('help-toggle').textContent=T('helpBtn');
-  document.getElementById('help-content').innerHTML=T('helpContent');
   document.getElementById('promo-title').textContent=T('promoTitle');
   document.getElementById('promo-yes').textContent=T('promoYes');
   document.getElementById('promo-no').textContent=T('promoNo');
-  document.getElementById('lbl-rate').textContent=T('rateGame');
-  document.getElementById('cmt').placeholder=T('commentPlaceholder');
-  document.getElementById('rsub').textContent=T('submitBtn');
   document.querySelectorAll('.dbtn').forEach(b=>b.textContent=T(b.dataset.d));
+  setOnlineMsg(onlineMsgKey,onlineMsgExtra,onlineMsgErr);
+  if(board){ draw(); refreshStatus(); updateRematchUI(); }
 }
-document.getElementById('lang-btn').addEventListener('click',()=>{
-  lang=lang==='ja'?'en':'ja';
-  localStorage.setItem('lang',lang);
-  applyLang();
-});
+GAMEKIT.langButton(l=>{ lang=l; applyLang(); });
+GAMEKIT.help({ja:HELP.ja,en:HELP.en},{title:{ja:'将棋のルール',en:'Shogi rules'}});
 let difficulty='weak';
-document.querySelectorAll('.dbtn').forEach(b=>b.addEventListener('click',()=>{difficulty=b.dataset.d;document.querySelectorAll('.dbtn').forEach(x=>x.classList.toggle('active',x===b));if(!gameOver)startGame();}));
+document.querySelectorAll('.dbtn').forEach(b=>b.addEventListener('click',()=>{difficulty=b.dataset.d;document.querySelectorAll('.dbtn').forEach(x=>x.classList.toggle('active',x===b));if(mode==='cpu')startGame();}));
 const SUPABASE_URL = ARCADE_SB.url;
 const SUPABASE_KEY = ARCADE_SB.key;
 const GAME = 'shogi';
@@ -302,14 +278,6 @@ function getMoves(b, r, c, hands, checkKing=true) {
       nr+=dr; nc+=dc;
     }
   };
-  const goldMoves=()=>[[f,0],[0,-1],[0,1],[-1*f,0],[f,-1],[f,1]].forEach(([dr,dc])=>add(r+dr*Math.sign(f),c+dc,false).length===0&&add(r+f,c+dc));
-  // Rewrite gold moves properly
-  const addGold=()=>{
-    const dirs=[[f,0],[f,-1],[f,1],[0,-1],[0,1],[-f,0]]; // forward 3, sides, backward
-    // Actually gold: forward, forward-left, forward-right, left, right, backward
-    dirs.forEach(([dr,dc])=>add(r+dr,c+dc));
-  };
-
   switch(p.t){
     case 'FU': add(r+f,c); break;
     case 'KY': ray(f,0); break;
@@ -339,7 +307,7 @@ function mustPromo(t,toR,cl){
   return false;
 }
 
-function getDrops(b,hands,cl,checkKing=true){
+function getDrops(b,hands,cl,checkKing=true,skipUchifu=false){
   const drops=[];
   const myHand=[...new Set(hands[cl])];
   for(const t of myHand){
@@ -354,7 +322,15 @@ function getDrops(b,hands,cl,checkKing=true){
         const nb=cloneBoard(b);
         nb[r][c]={t,cl};
         if(inCheck(nb,cl)) continue;
-        // No uchifu tsume (very hard - skip for now)
+        // 打ち歩詰め (pawn-drop checkmate) is illegal. A dropped pawn can only
+        // give check to a king directly in front of it, so this is cheap.
+        if(t==='FU'&&!skipUchifu){
+          const kr=r+fwd(cl);
+          if(kr>=0&&kr<9&&b[kr][c]?.t==='OU'&&b[kr][c].cl===3-cl){
+            const nh=cloneHands(hands); nh[cl].splice(nh[cl].indexOf('FU'),1);
+            if(getAllMoves(nb,nh,3-cl,true).length===0) continue;
+          }
+        }
       }
       drops.push({r,c,drop:t});
     }
@@ -382,14 +358,17 @@ function inCheck(b,cl){
   return isAttackedBy(b,kr,kc,3-cl);
 }
 
-function getAllMoves(b,hands,cl){
+// promo on each move = "may promote" (the CPU always promotes when allowed;
+// for humans this list is only used for counting / mate detection).
+function getAllMoves(b,hands,cl,skipUchifu=false){
   const all=[];
   for(let r=0;r<9;r++) for(let c=0;c<9;c++){
-    if(b[r][c]?.cl!==cl) continue;
+    const p=b[r][c];
+    if(p?.cl!==cl) continue;
     const mvs=getMoves(b,r,c,hands);
-    mvs.forEach(m=>all.push({type:'move',fr:r,fc:c,...m}));
+    mvs.forEach(m=>all.push({type:'move',fr:r,fc:c,...m,promo:canPromote(p.t,r,m.r,cl)}));
   }
-  getDrops(b,hands,cl).forEach(d=>all.push({type:'drop',...d}));
+  getDrops(b,hands,cl,true,skipUchifu).forEach(d=>all.push({type:'drop',...d}));
   return all;
 }
 
@@ -432,21 +411,30 @@ function cpuPickMove(b,hands,cl){
   const opp=3-cl;
   let best=null, bestScore=cl===1?-Infinity:Infinity;
 
-  // Check for checkmate move first
+  // Check for checkmate move first (and remember a 1-ply score for move ordering)
+  const sgn=cl===1?1:-1, strong=difficulty==='strong';
+  const scored=[];
   for(const m of moves){
     const {nb,nh}=applyMove(b,hands,{...m,cl});
     if(getAllMoves(nb,nh,opp).length===0&&inCheck(nb,opp)) return m;
+    scored.push([sgn*evalPosition(nb,nh),m,nb,nh]);
   }
+  // Search the most promising moves first and stop after a time budget
+  // so the UI never freezes for more than ~0.5 s.
+  scored.sort((x,y)=>y[0]-x[0]);
+  const deadline=performance.now()+(strong?380:300);
 
-  const sampleSize=difficulty==='strong'?20:12;
-  for(const m of moves){
-    const {nb,nh}=applyMove(b,hands,{...m,cl});
+  const sampleSize=strong?20:12;
+  for(let i=0;i<scored.length;i++){
+    if(i>0&&performance.now()>deadline) break;
+    const [,m,nb,nh]=scored[i];
     const oppMoves=getAllMoves(nb,nh,opp);
     let oppBest=cl===1?Infinity:-Infinity;
     if(oppMoves.length===0) {
       oppBest=cl===1?100000:-100000;
     } else {
-      const sample=oppMoves.slice(0,Math.min(sampleSize,oppMoves.length));
+      const capVal=om=>om.type==='move'&&nb[om.r][om.c]?PIECE_VAL[nb[om.r][om.c].t]+1:0;
+      const sample=oppMoves.map(om=>[capVal(om),om]).sort((x,y)=>y[0]-x[0]).slice(0,sampleSize).map(x=>x[1]);
       for(const om of sample){
         const {nb:nb2,nh:nh2}=applyMove(nb,nh,{...om,cl:opp});
         // For strong: also look one more ply
@@ -454,7 +442,8 @@ function cpuPickMove(b,hands,cl){
           const myMoves2=getAllMoves(nb2,nh2,cl);
           if(myMoves2.length>0){
             let myBest=cl===1?-Infinity:Infinity;
-            for(const mm of myMoves2.slice(0,8)){
+            const cv=mm=>mm.type==='move'&&nb2[mm.r][mm.c]?PIECE_VAL[nb2[mm.r][mm.c].t]+1:0;
+            for(const mm of myMoves2.map(mm=>[cv(mm),mm]).sort((x,y)=>y[0]-x[0]).slice(0,8).map(x=>x[1])){
               const {nb:nb3,nh:nh3}=applyMove(nb2,nh2,{...mm,cl});
               const s3=evalPosition(nb3,nh3);
               if(cl===1&&s3>myBest)myBest=s3;
@@ -489,6 +478,18 @@ let board,hands,turn,gameOver,selected,selectedDrop,legalMoves,lastMoveInfo;
 let mode='cpu',myColor=1,cpuColor=2,cpuBusy=false;
 let roomId=null,myRole=null,pollTid=null,lastMoveCount=-1;
 let promoResolve=null;
+// gameId: bumped on every (re)start so stale CPU timers / promo prompts are ignored.
+// reported: TRACK.result already sent for this game. winnerC/endReason: result of a finished game.
+let gameId=0,reported=false,winnerC=0,endReason=null,resignedBy=0;
+// online: round = rematch counter, waitingGuest = host created a room nobody joined yet,
+// roomStatus = rooms.status as last seen, rematchAsked = guest requested a rematch.
+let round=0,waitingGuest=false,roomStatus='',rematchAsked=false,lastRemoteChange=0,pushing=false;
+// pendingPush: a PATCH body that failed all retries; pollRoom keeps resending it.
+// prevResult: result of the round before a rematch (so a guest that missed it can still report).
+// roomClosed: the opponent left (rooms.status === 'closed').
+let pendingPush=null,prevResult=null,roomClosed=false;
+let flip=false; // online guest (gote) sees the board rotated 180°
+const vr=r=>flip?8-r:r;          // actual <-> display coordinate (self-inverse)
 
 function draw(){
   // Board background
@@ -499,34 +500,43 @@ function draw(){
     ctx.beginPath(); ctx.moveTo(i*CELL,0); ctx.lineTo(i*CELL,SZ); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0,i*CELL); ctx.lineTo(SZ,i*CELL); ctx.stroke();
   }
-  // Highlight last move
+  const sq=(r,c)=>ctx.fillRect(vr(c)*CELL,vr(r)*CELL,CELL,CELL);
+  // Highlight last move (from + to), with an outline on the destination
   if(lastMoveInfo){
-    ctx.fillStyle='rgba(255,220,100,0.2)';
-    if(lastMoveInfo.type==='move') ctx.fillRect(lastMoveInfo.fc*CELL,lastMoveInfo.fr*CELL,CELL,CELL);
-    ctx.fillRect(lastMoveInfo.c*CELL,lastMoveInfo.r*CELL,CELL,CELL);
+    ctx.fillStyle='rgba(255,220,100,0.22)';
+    if(lastMoveInfo.type==='move') sq(lastMoveInfo.fr,lastMoveInfo.fc);
+    sq(lastMoveInfo.r,lastMoveInfo.c);
+    ctx.strokeStyle='rgba(255,210,90,0.9)'; ctx.lineWidth=2;
+    ctx.strokeRect(vr(lastMoveInfo.c)*CELL+1,vr(lastMoveInfo.r)*CELL+1,CELL-2,CELL-2);
+  }
+  // King in check
+  if(!gameOver&&board&&inCheck(board,turn)){
+    const [kr,kc]=findKing(board,turn);
+    ctx.fillStyle='rgba(255,60,60,0.35)'; sq(kr,kc);
   }
   // Selected square
   if(selected){
     ctx.fillStyle='rgba(204,136,255,0.35)';
-    ctx.fillRect(selected.c*CELL,selected.r*CELL,CELL,CELL);
+    sq(selected.r,selected.c);
   }
   // Legal moves
   if(legalMoves){
     legalMoves.forEach(m=>{
       ctx.fillStyle=board[m.r][m.c]?'rgba(255,80,80,0.35)':'rgba(204,136,255,0.25)';
-      ctx.fillRect(m.c*CELL,m.r*CELL,CELL,CELL);
-      ctx.beginPath(); ctx.arc(m.c*CELL+CELL/2,m.r*CELL+CELL/2,CELL*0.15,0,Math.PI*2);
+      sq(m.r,m.c);
+      ctx.beginPath(); ctx.arc(vr(m.c)*CELL+CELL/2,vr(m.r)*CELL+CELL/2,CELL*0.15,0,Math.PI*2);
       ctx.fillStyle='rgba(204,136,255,0.6)'; ctx.fill();
     });
   }
   // Pieces
   const fs=Math.max(10,CELL*0.48);
+  const topC=flip?1:2;
   for(let r=0;r<9;r++) for(let c=0;c<9;c++){
     const p=board[r][c]; if(!p) continue;
-    const x=c*CELL+CELL/2, y=r*CELL+CELL/2;
+    const x=vr(c)*CELL+CELL/2, y=vr(r)*CELL+CELL/2;
     // Piece background
     ctx.save();
-    if(p.cl===2){ctx.translate(x,y);ctx.rotate(Math.PI);ctx.translate(-x,-y);}
+    if(p.cl===topC){ctx.translate(x,y);ctx.rotate(Math.PI);ctx.translate(-x,-y);}
     // Pentagon shape
     const pw=CELL*0.82, ph=CELL*0.88, px=x-pw/2, py=y-ph*0.42;
     ctx.beginPath();
@@ -545,20 +555,35 @@ function draw(){
     ctx.restore();
     // Kanji
     ctx.save();
-    if(p.cl===2){ctx.translate(x,y);ctx.rotate(Math.PI);ctx.translate(-x,-y);}
+    if(p.cl===topC){ctx.translate(x,y);ctx.rotate(Math.PI);ctx.translate(-x,-y);}
     ctx.font=`bold ${fs}px serif`;
     ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillStyle=isProm?'#ff4444':p.cl===1?'#2a1000':'#2a1000';
+    ctx.fillStyle=isProm?'#ff4444':'#2a1000';
     ctx.fillText(KANJI[p.t]||p.t,x,y);
     ctx.restore();
   }
-  // Column/row labels
+  // Column/row labels (files 9..1, ranks 1..9 from Sente's view)
   ctx.font=`${CELL*0.2}px Courier New`;
   ctx.fillStyle='#6a4828'; ctx.textAlign='center'; ctx.textBaseline='middle';
-  for(let c=0;c<9;c++) ctx.fillText(9-c,c*CELL+CELL/2,CELL*0.12);
-  for(let r=0;r<9;r++) ctx.fillText(r+1,SZ-CELL*0.12,r*CELL+CELL/2);
+  for(let d=0;d<9;d++) ctx.fillText(9-vr(d),d*CELL+CELL/2,CELL*0.12);
+  for(let d=0;d<9;d++) ctx.fillText(vr(d)+1,SZ-CELL*0.12,d*CELL+CELL/2);
 
+  canvas.classList.toggle('locked',!canAct());
   updateHandUI();
+}
+
+// Can the local human act right now?
+function canAct(){
+  if(!board||gameOver||cpuBusy||pushing) return false;
+  if(mode==='local') return true;
+  return turn===myColor;
+}
+
+function handLabel(cl){
+  const side=T(cl===1?'senteLabel':'goteLabel');
+  if(mode==='online'&&roomId) return cl===myColor?T('myHand',{s:side}):T('oppHand',{s:side});
+  if(mode==='cpu') return T(cl===1?'myHandLabel':'cpuHandLabel');
+  return T(cl===1?'senteHandLabel':'goteHandLabel');
 }
 
 function updateHandUI(){
@@ -570,14 +595,12 @@ function updateHandUI(){
       const sel=selectedDrop?.cl===cl&&selectedDrop?.t===t;
       return `<span class="hand-piece${sel?' selected':''}" data-t="${t}" data-cl="${cl}">${KANJI[t]}${n>1?`×${n}`:''}</span>`;
     }).join('') || `<span style="color:#333;font-size:0.65rem">${T('handNone')}</span>`;
-    el.classList.toggle('active',turn===cl&&!gameOver&&!cpuBusy&&(mode==='online'?cl===myColor:cl===1));
+    el.classList.toggle('active',turn===cl&&canAct());
     el.querySelectorAll('.hand-piece').forEach(el2=>{
       el2.addEventListener('click',e=>{
         e.stopPropagation();
         const t=el2.dataset.t, pcl=+el2.dataset.cl;
-        if(gameOver||cpuBusy) return;
-        if(mode==='cpu'&&turn!==myColor) return;
-        if(mode==='online'&&turn!==myColor) return;
+        if(!canAct()||promoResolve) return;
         if(turn!==pcl) return;
         if(selectedDrop?.t===t&&selectedDrop?.cl===pcl){
           selectedDrop=null; selected=null; legalMoves=null;
@@ -589,34 +612,100 @@ function updateHandUI(){
       });
     });
   };
-  renderHand('hand-gote',2);
-  renderHand('hand-sente',1);
+  // Top box = the side drawn at the top of the board.
+  const topC=flip?1:2;
+  renderHand('hand-gote',topC);
+  renderHand('hand-sente',3-topC);
+  document.getElementById('lbl-gote-hand').textContent=handLabel(topC);
+  document.getElementById('lbl-sente-hand').textContent=handLabel(3-topC);
 }
 
-function setStatus(msg){document.getElementById('status').textContent=msg;}
+function setStatus(msg,cls=''){
+  const el=document.getElementById('status');
+  el.textContent=msg; el.className=cls;
+}
+function turnStatus(){
+  let s;
+  if(mode==='cpu') s=turn===myColor?T('yourTurn'):T('cpuThink');
+  else if(mode==='local') s=turn===1?T('senteTurn'):T('goteTurn');
+  else s=turn===myColor?(myColor===1?T('yourTurnS'):T('yourTurnG')):(turn===1?T('oppTurnS'):T('oppTurnG'));
+  if(inCheck(board,turn)) s+=' '+T('check');
+  if(mode==='online'&&turn!==myColor&&lastRemoteChange&&Date.now()-lastRemoteChange>60000) s+=' '+T('stale');
+  return s;
+}
+function endStatus(){
+  const wLabel=T(winnerC===1?'senteLabel':'goteLabel');
+  if(endReason==='left') return winnerC===myColor?T('leftWin'):T('leftLoss');
+  if(endReason==='resign'){
+    if(mode==='online') return resignedBy===myColor?T('youResigned'):T('oppResigned');
+    return T('resignWin',{w:wLabel});
+  }
+  if(mode==='cpu') return winnerC===myColor?T('win'):T('cpuWin');
+  if(mode==='local') return winnerC===1?T('sWins'):T('gWins');
+  return winnerC===myColor?T('win'):T('opWin');
+}
+function refreshStatus(){
+  if(mode==='online'&&(!roomId||waitingGuest)){ setStatus(T(roomId?'waiting':'createLabel')); return; }
+  if(gameOver&&winnerC){ setStatus(endStatus(),'end'); return; }
+  if(mode==='online'&&roomClosed){ setStatus(T('oppLeft'),'end'); return; }
+  if(!board) return;
+  setStatus(turnStatus(),canAct()?'hot':'');
+}
 function updateResignBtn(){
-  const can=!gameOver&&!cpuBusy&&(mode==='local'?true:turn===myColor);
+  const can=!gameOver&&!cpuBusy&&(mode==='local'?true:turn===myColor)&&!(mode==='online'&&(!roomId||waitingGuest));
   document.getElementById('btn-resign').style.display=can?'inline-block':'none';
 }
+function updateRematchUI(){
+  const btn=document.getElementById('btn-rematch');
+  const ended=gameOver&&winnerC>0;
+  if(!ended||(mode==='online'&&(!roomId||roomClosed))){ btn.style.display='none'; return; }
+  btn.style.display='inline-block'; btn.disabled=false;
+  if(mode!=='online') btn.textContent=T('again');
+  else if(myRole==='host') btn.textContent=T('rematch');
+  else { btn.textContent=rematchAsked?T('rematchWait'):T('rematchReq'); btn.disabled=rematchAsked; }
+}
+function refreshUI(){ draw(); refreshStatus(); updateResignBtn(); updateRematchUI(); }
 
-function startGame(){
+function closePromo(){
+  document.getElementById('promo-modal').classList.remove('open');
+  promoResolve=null;
+}
+function resetGameState(){
   board=initBoard(); hands={1:[],2:[]}; turn=1; gameOver=false;
   selected=null; selectedDrop=null; legalMoves=null; lastMoveInfo=null;
-  cpuBusy=false; myColor=1; cpuColor=2;
-  setStatus(T('yourTurn'));
-  draw(); updateResignBtn();
+  cpuBusy=false; winnerC=0; endReason=null; resignedBy=0; reported=false;
+  gameId++; closePromo();
+}
+function startGame(){
+  resetGameState();
+  myColor=1; cpuColor=2; flip=false;
+  refreshUI();
+}
+// Report the result for the single local human exactly once per game (never local 2P).
+function reportResult(res){
+  if(reported||mode==='local') return;
+  reported=true;
+  if(window.TRACK&&TRACK.result) TRACK.result(res);
+}
+function finishGame(winner,reason,by=0){
+  if(gameOver&&winnerC) return;
+  gameOver=true; winnerC=winner; endReason=reason; resignedBy=by;
+  selected=null; selectedDrop=null; legalMoves=null; cpuBusy=false; closePromo();
+  if(window.SND){ if(mode==='local'||winner===myColor) SND.sfx.win(); else SND.sfx.lose(); }
+  if(mode!=='local') reportResult(winner===myColor?'win':'loss');
+  refreshUI();
 }
 
 async function handleBoardClick(r,c){
-  if(gameOver||cpuBusy) return;
-  if(mode==='cpu'&&turn!==myColor) return;
-  if(mode==='online'&&turn!==myColor) return;
+  if(!canAct()||promoResolve) return;
+  const gid=gameId;
 
   // If drop selected, try to place
   if(selectedDrop){
     const drop=legalMoves?.find(d=>d.r===r&&d.c===c);
     if(drop){
-      await executeAction({type:'drop',r,c,drop:selectedDrop.t,cl:turn});
+      executeAction({type:'drop',r,c,drop:selectedDrop.t,cl:turn});
+      return;
     } else if(board[r][c]?.cl===turn){
       selectedDrop=null;
       selected={r,c};
@@ -631,14 +720,15 @@ async function handleBoardClick(r,c){
   if(selected){
     const mv=legalMoves?.find(m=>m.r===r&&m.c===c);
     if(mv){
-      const p=board[selected.r][selected.c];
-      let doPromo=mv.promo;
-      if(!doPromo&&PROMOTABLE.has(p.t)&&canPromote(p.t,selected.r,r,turn)&&!mustPromo(p.t,r,turn)){
+      const from={...selected};
+      const p=board[from.r][from.c];
+      let doPromo=false;
+      if(mustPromo(p.t,r,turn)) doPromo=true;
+      else if(canPromote(p.t,from.r,r,turn)){
         doPromo=await askPromo();
-      } else if(mustPromo(p.t,r,turn)){
-        doPromo=true;
+        if(gid!==gameId||!canAct()) return;   // game was reset while the prompt was open
       }
-      await executeAction({type:'move',fr:selected.r,fc:selected.c,r,c,promo:doPromo,cl:turn});
+      executeAction({type:'move',fr:from.r,fc:from.c,r,c,promo:doPromo,cl:turn});
     } else if(board[r][c]?.cl===turn){
       selected={r,c};
       legalMoves=getMoves(board,r,c,hands);
@@ -661,198 +751,350 @@ function askPromo(){
     document.getElementById('promo-modal').classList.add('open');
   });
 }
-document.getElementById('promo-yes').addEventListener('click',()=>{
-  document.getElementById('promo-modal').classList.remove('open');
-  if(promoResolve){promoResolve(true);promoResolve=null;}
-});
-document.getElementById('promo-no').addEventListener('click',()=>{
-  document.getElementById('promo-modal').classList.remove('open');
-  if(promoResolve){promoResolve(false);promoResolve=null;}
-});
+function answerPromo(v){
+  const res=promoResolve;
+  closePromo();
+  if(res) res(v);
+}
+document.getElementById('promo-yes').addEventListener('click',e=>{e.stopPropagation();answerPromo(true);});
+document.getElementById('promo-no').addEventListener('click',e=>{e.stopPropagation();answerPromo(false);});
 
-async function executeAction(action){
+function playMoveSfx(action,captured){
+  if(!window.SND) return;
+  if(action.type==='drop') SND.sfx.place();
+  else if(action.promo) SND.sfx.promote();
+  else if(captured) SND.sfx.capture();
+  else SND.sfx.move();
+}
+
+// Apply a move by the side to move (human, CPU or nothing else), then hand over the turn.
+function executeAction(action){
+  const captured=action.type==='move'?board[action.r][action.c]:null;
   const {nb,nh}=applyMove(board,hands,action);
-  if(window.SND){
-    if(action.drop)SND.sfx.place();
-    else if(action.promote)SND.sfx.promote();
-    else if(nb[action.to.r]&&nb[action.to.r][action.to.c]!==board[action.to.r]?.[action.to.c])SND.sfx.capture();
-    else SND.sfx.move();
-  }
+  playMoveSfx(action,captured);
   board=nb; hands=nh;
   lastMoveInfo=action; selected=null; selectedDrop=null; legalMoves=null;
   turn=3-turn;
+  const mated=getAllMoves(board,hands,turn).length===0;
   if(mode==='online'){
-    const mc=lastMoveCount+1;
-    pushOnlineMove(action,board,hands,mc);
+    lastMoveCount++;
+    if(mated){ gameOver=true; winnerC=3-turn; endReason='mate'; }
+    pushOnlineState();
   }
-  checkEndGame();
+  if(mated){ gameOver=false; finishGame(3-turn,'mate'); return; }
+  afterTurn();
 }
 
-function checkEndGame(){
-  const moves=getAllMoves(board,hands,turn);
-  draw(); updateResignBtn();
-  if(moves.length===0){
-    gameOver=true;
-    const winner=3-turn;
-    if(window.SND){if(mode==='local'||winner===myColor)SND.sfx.win();else SND.sfx.lose();}
-    if(mode==='cpu') setStatus(winner===myColor?T('win'):T('cpuWin'));
-    else if(mode==='local') setStatus(winner===1?T('sWins'):T('gWins'));
-    else setStatus(winner===myColor?T('win'):T('opWin'));
-    if(mode!=='local'&&window.TRACK&&TRACK.result) TRACK.result(winner===myColor?'win':'loss');
-    updateResignBtn();
-    if(pollTid){clearInterval(pollTid);pollTid=null;}
-    if(mode==='online') pushGameOver(winner);
-    return;
+function afterTurn(){
+  if(mode==='cpu'&&turn===cpuColor&&!gameOver){
+    cpuBusy=true;
+    const gid=gameId;
+    setTimeout(()=>doCpu(gid),400);
   }
-  setStatus(turn===1?T('senteTurn'):T('goteTurn'));
-  if(mode==='cpu'&&turn===cpuColor){
-    cpuBusy=true; setStatus(T('cpuThink')); updateResignBtn();
-    setTimeout(doCpu,500);
-  }
+  refreshUI();
 }
 
-function doCpu(){
-  if(gameOver){cpuBusy=false;return;}
-  const m=cpuPickMove(board,hands,cpuColor); cpuBusy=false;
-  if(!m){checkEndGame();return;}
-  const {nb,nh}=applyMove(board,hands,{...m,cl:cpuColor});
-  board=nb; hands=nh;
-  lastMoveInfo={...m,cl:cpuColor};
-  turn=myColor;
-  checkEndGame();
+function doCpu(gid){
+  if(gid!==gameId||gameOver||mode!=='cpu'){ return; }
+  const m=cpuPickMove(board,hands,cpuColor);
+  if(gid!==gameId) return;
+  cpuBusy=false;
+  if(!m){ finishGame(myColor,'mate'); return; }
+  executeAction({...m,cl:cpuColor});
 }
 
 function doResign(){
   if(gameOver) return;
+  if(mode!=='local'&&turn!==myColor) return;
   if(!confirm(T('resignMsg'))) return;
-  gameOver=true;
   const loserC = mode==='local' ? turn : myColor;   // local 2P: side to move resigns
-  const winner=loserC===1?T('goteLabel'):T('senteLabel');
-  setStatus(T('resignWin',{w:winner}));
-  if(mode!=='local'&&window.TRACK&&TRACK.result) TRACK.result('loss');
-  draw(); updateResignBtn();
-  if(mode==='online') pushGameOver(3-myColor);
-  if(pollTid){clearInterval(pollTid);pollTid=null;}
+  if(mode==='online'){
+    lastMoveCount++;
+    gameOver=true; winnerC=3-loserC; endReason='resign'; resignedBy=loserC;
+    pushOnlineState();
+    gameOver=false;
+  }
+  finishGame(3-loserC,'resign',loserC);
 }
 
-canvas.addEventListener('click',e=>{
+function boardHit(clientX,clientY){
   const rect=canvas.getBoundingClientRect(),sc=SZ/rect.width;
-  const c=Math.floor((e.clientX-rect.left)*sc/CELL);
-  const r=Math.floor((e.clientY-rect.top)*sc/CELL);
-  if(r>=0&&r<9&&c>=0&&c<9) handleBoardClick(r,c);
-});
+  const dc=Math.floor((clientX-rect.left)*sc/CELL);
+  const dr=Math.floor((clientY-rect.top)*sc/CELL);
+  if(dr>=0&&dr<9&&dc>=0&&dc<9) handleBoardClick(vr(dr),vr(dc));
+}
+canvas.addEventListener('click',e=>boardHit(e.clientX,e.clientY));
 canvas.addEventListener('touchend',e=>{
   e.preventDefault();
-  const rect=canvas.getBoundingClientRect(),sc=SZ/rect.width;
   const t=e.changedTouches[0];
-  const c=Math.floor((t.clientX-rect.left)*sc/CELL);
-  const r=Math.floor((t.clientY-rect.top)*sc/CELL);
-  if(r>=0&&r<9&&c>=0&&c<9) handleBoardClick(r,c);
+  boardHit(t.clientX,t.clientY);
 },{passive:false});
 
 document.getElementById('btn-resign').addEventListener('click',doResign);
+document.getElementById('btn-rematch').addEventListener('click',()=>{
+  if(mode!=='online'){ startGame(); return; }
+  if(myRole==='host') hostRematch(); else guestRequestRematch();
+});
 function setModeBtns(activeId){
   ['btn-cpu','btn-local','btn-online'].forEach(id=>
     document.getElementById(id).classList.toggle('active', id===activeId));
 }
+// Leave any online room: stop polling; a host whose room never started deletes it.
+// A started room is marked 'closed' so the opponent is told; leaving a game in progress
+// (after at least one move) forfeits it. The last player to leave deletes the room.
+function leaveOnline(unloading=false){
+  if(pollTid){clearInterval(pollTid);pollTid=null;}
+  const ka=unloading?{keepalive:true}:{};
+  if(roomId&&myRole==='host'&&waitingGuest){
+    sb(`/rest/v1/rooms?id=eq.${roomId}&status=eq.waiting`,{method:'DELETE',...ka}).catch(()=>{});
+  } else if(roomId&&(roomClosed||roomStatus==='closed')){
+    sb(`/rest/v1/room_messages?room=eq.${roomId}`,{method:'DELETE',...ka}).catch(()=>{});
+    sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'DELETE',...ka}).catch(()=>{});
+  } else if(roomId){
+    if(!gameOver&&lastMoveCount>0){
+      lastMoveCount++;
+      gameOver=true; winnerC=3-myColor; endReason='left'; resignedBy=myColor;
+      reportResult('loss');
+    }
+    const st=onlineState(); st.left=myColor;
+    sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'PATCH',...ka,
+      body:JSON.stringify({state:st,status:'closed',updated_at:new Date().toISOString()})}).catch(()=>{});
+  }
+  roomId=null; myRole=null; waitingGuest=false; roomStatus=''; rematchAsked=false; lastRemoteChange=0; flip=false;
+  pendingPush=null; prevResult=null; roomClosed=false; pushing=false;
+  document.getElementById('code-display').style.display='none';
+  document.getElementById('online-panel').classList.remove('in-room');
+  document.getElementById('btn-create').disabled=false;
+  document.getElementById('btn-join').disabled=false;
+  document.getElementById('code-input').disabled=false;
+  setOnlineMsg('');
+}
 document.getElementById('btn-cpu').addEventListener('click',()=>{
+  leaveOnline();
   mode='cpu';
   setModeBtns('btn-cpu');
   document.getElementById('online-panel').classList.remove('open');
   document.getElementById('diff-row').style.display='flex';
-  if(pollTid){clearInterval(pollTid);pollTid=null;}
   startGame();
 });
 document.getElementById('btn-local').addEventListener('click',()=>{
+  leaveOnline();
   mode='local';
   setModeBtns('btn-local');
   document.getElementById('online-panel').classList.remove('open');
   document.getElementById('diff-row').style.display='none';
-  if(pollTid){clearInterval(pollTid);pollTid=null;}
   startGame();
-  setStatus(T('senteTurn'));
 });
 document.getElementById('btn-online').addEventListener('click',()=>{
-  mode='online'; gameOver=true;
+  if(mode==='online') return;
+  leaveOnline();
+  mode='online';
   document.getElementById('diff-row').style.display='none';
   setModeBtns('btn-online');
   document.getElementById('online-panel').classList.add('open');
-  setStatus(T('createLabel'));
-  board=initBoard(); hands={1:[],2:[]}; draw(); updateResignBtn();
+  resetGameState(); gameOver=true; myColor=1;
+  refreshUI();
 });
+function lockLobby(){
+  document.getElementById('online-panel').classList.add('in-room');
+  document.getElementById('btn-create').disabled=true;
+  document.getElementById('btn-join').disabled=true;
+  document.getElementById('code-input').disabled=true;
+}
+function onlineState(){
+  return {board:JSON.stringify(board),hands,turn,moves:lastMoveCount,round,prev:prevResult,
+          winner:gameOver?winnerC:0,reason:gameOver?endReason:null,resignedBy:gameOver?resignedBy:0,
+          gameOver:!!(gameOver&&winnerC),lastMove:lastMoveInfo};
+}
+function startPolling(){
+  if(pollTid) clearInterval(pollTid);
+  pollTid=setInterval(pollRoom,1500);
+}
 document.getElementById('btn-create').addEventListener('click',async()=>{
+  if(roomId) return;
   const code=genCode(),tok=genTok();
-  roomId=code; myRole='host'; myColor=1; lastMoveCount=0;
-  const state={board:JSON.stringify(initBoard()),hands:{1:[],2:[]},turn:1,moves:0,winner:0,lastMove:null};
+  lockLobby(); setOnlineMsg('');
+  resetGameState(); gameOver=true; lastMoveCount=0; round=0;
+  const state=onlineState(); state.gameOver=false;
   try{
     await sb('/rest/v1/rooms',{method:'POST',body:JSON.stringify({id:code,game:GAME,state,player1_token:tok,status:'waiting'})});
+    if(mode!=='online') return;
+    roomId=code; myRole='host'; myColor=1; flip=false; waitingGuest=true;
     document.getElementById('room-code').textContent=code;
     document.getElementById('code-display').style.display='block';
-    document.getElementById('online-msg').textContent=T('waiting');
-    board=initBoard(); hands={1:[],2:[]}; turn=1; gameOver=true;
-    draw(); updateResignBtn(); pollTid=setInterval(pollRoom,2000);
-  }catch(e){document.getElementById('online-msg').textContent=T('createFail')+e.message;}
+    setOnlineMsg('waiting');
+    refreshUI(); startPolling();
+  }catch(e){
+    document.getElementById('online-panel').classList.remove('in-room');
+    document.getElementById('btn-create').disabled=false;
+    document.getElementById('btn-join').disabled=false;
+    document.getElementById('code-input').disabled=false;
+    setOnlineMsg('createFail',e.message,true);
+  }
 });
 document.getElementById('btn-join').addEventListener('click',async()=>{
+  if(roomId) return;
   const code=document.getElementById('code-input').value.trim().toUpperCase();
-  if(code.length!==6){alert(T('enter6'));return;}
+  if(!/^[A-Z0-9]{6}$/.test(code)){setOnlineMsg('enter6','',true);return;}
   const tok=genTok();
+  const btn=document.getElementById('btn-join'); btn.disabled=true;
   try{
     const rows=await sb(`/rest/v1/rooms?id=eq.${code}&game=eq.${GAME}`);
-    if(!rows||!rows.length){alert(T('roomNotFound'));return;}
+    if(!rows||!rows.length){setOnlineMsg('roomNotFound','',true);btn.disabled=false;return;}
     const room=rows[0];
-    if(room.status!=='waiting'){alert(T('roomStarted'));return;}
+    if(room.status!=='waiting'){setOnlineMsg('roomStarted','',true);btn.disabled=false;return;}
     // Atomic claim: only succeeds while the room is still 'waiting', so two
     // simultaneous joiners can't both take the guest seat.
     const claimed=await sb(`/rest/v1/rooms?id=eq.${code}&status=eq.waiting`,{method:'PATCH',body:JSON.stringify({player2_token:tok,status:'playing'})});
-    if(!claimed||!claimed.length){ alert(T('roomStarted')); return; }
-    roomId=code; myRole='guest'; myColor=2; lastMoveCount=0;
-    const st=room.state;
-    board=JSON.parse(st.board); hands=st.hands||{1:[],2:[]}; turn=st.turn; gameOver=false;
-    document.getElementById('online-msg').textContent=T('joined');
-    setStatus(T('oppTurnS'));
-    draw(); updateResignBtn(); pollTid=setInterval(pollRoom,2000);
-  }catch(e){document.getElementById('online-msg').textContent=T('joinFail')+e.message;}
+    if(!claimed||!claimed.length){ setOnlineMsg('roomStarted','',true); btn.disabled=false; return; }
+    if(mode!=='online') return;
+    lockLobby();
+    roomId=code; myRole='guest'; myColor=2; flip=true; roomStatus='playing';
+    resetGameState(); round=(claimed[0].state||room.state||{}).round||0;
+    adoptState(claimed[0].state||room.state);
+    setOnlineMsg('joined');
+    refreshUI(); startPolling();
+  }catch(e){btn.disabled=false;setOnlineMsg('joinFail',e.message,true);}
 });
+
+let missedResult=null;
+// Take over a remote state (guest on join, or either side when the opponent moved).
+function adoptState(st){
+  const newRound=(st.round||0)!==round;
+  missedResult=null;
+  if(newRound){
+    // The host restarted before we saw the end of the previous round: report it now.
+    const pv=st.prev;
+    if(!reported&&pv&&pv.round===round&&pv.winner>0&&myRole==='guest'){
+      winnerC=pv.winner; endReason=pv.reason||'mate'; resignedBy=pv.resignedBy||0;
+      missedResult=endStatus();
+      reportResult(pv.winner===myColor?'win':'loss');
+    }
+    resetGameState(); round=st.round||0; rematchAsked=false;
+  }
+  lastMoveCount=st.moves||0;
+  board=typeof st.board==='string'?JSON.parse(st.board):st.board;
+  hands=st.hands||{1:[],2:[]}; turn=st.turn||1;
+  const prevLast=lastMoveInfo;
+  lastMoveInfo=st.lastMove||null;
+  selected=null; selectedDrop=null; legalMoves=null; closePromo();
+  lastRemoteChange=Date.now();
+  if(st.winner>0){
+    gameOver=false;
+    finishGame(st.winner,st.reason||'mate',st.resignedBy||0);
+  } else {
+    gameOver=false;
+    if(lastMoveInfo&&lastMoveCount>0&&JSON.stringify(lastMoveInfo)!==JSON.stringify(prevLast)) playMoveSfx(lastMoveInfo,false);
+  }
+  return newRound;
+}
 
 async function pollRoom(){
   if(!roomId) return;
+  const rid=roomId;
+  if(pushing) return;
+  if(pendingPush){
+    // Resend a move that never reached the server; nothing else until it lands.
+    const body=pendingPush;
+    try{
+      const r=await sb(`/rest/v1/rooms?id=eq.${rid}&status=neq.closed`,{method:'PATCH',body:JSON.stringify(body)});
+      if(rid!==roomId) return;
+      if(pendingPush===body) pendingPush=null;
+      lastRemoteChange=Date.now();
+      setOnlineMsg(r&&r.length?'':'oppLeft');
+      refreshUI();
+    }catch(e){ return; }
+  }
   try{
-    const rows=await sb(`/rest/v1/rooms?id=eq.${roomId}`);
-    if(!rows||!rows.length) return;
-    const room=rows[0],st=room.state;
-    if(myRole==='host'&&room.status==='playing'&&gameOver){
-      gameOver=false; board=initBoard(); hands={1:[],2:[]}; turn=1; lastMoveInfo=null;
-      document.getElementById('online-msg').textContent=T('connected');
-      setStatus(T('yourTurn'));
-      draw(); updateResignBtn(); return;
+    const rows=await sb(`/rest/v1/rooms?id=eq.${rid}`);
+    if(rid!==roomId) return;
+    if(!rows||!rows.length){ onRoomClosed(); return; }
+    const room=rows[0],st=room.state||{};
+    roomStatus=room.status;
+    if(myRole==='host'&&waitingGuest){
+      if(room.status==='waiting') return;
+      waitingGuest=false; lastRemoteChange=Date.now();
+      resetGameState(); lastMoveCount=0;
+      setOnlineMsg('connected');
+      if(window.SND) SND.sfx.place();
+      refreshUI(); return;
     }
-    const rm=st.moves||0;
-    if(rm>lastMoveCount){
-      lastMoveCount=rm; board=JSON.parse(st.board); hands=st.hands||{1:[],2:[]}; turn=st.turn;
-      lastMoveInfo=st.lastMove||null; gameOver=st.winner>0;
-      if(st.winner>0){
-        const won=st.winner===myColor;
-        const smsg=won?T('win'):T('opWin');
-        setStatus(T('gameEnd',{msg:smsg}));
-        clearInterval(pollTid); pollTid=null;
-      } else {
-        setStatus(turn===myColor?(myColor===1?T('yourTurnS'):T('yourTurnG')):(myColor===1?T('oppTurnG'):T('oppTurnS')));
+    if(myRole==='host'&&gameOver&&room.status==='rematch'&&!rematchAsked){
+      rematchAsked=true; setOnlineMsg('rematchAsked');
+      GAMEKIT.toast(T('rematchAsked'));
+    }
+    if(pushing) return;
+    const rr=st.round||0, rm=st.moves||0;
+    if(rr>round||(rr===round&&rm>lastMoveCount)){
+      const nr=adoptState(st);
+      if(nr){
+        setOnlineMsg('rematchStarted');
+        if(missedResult){
+          GAMEKIT.toast(T('prevResult',{r:missedResult})+' / '+T('rematchStarted'),4500);
+          missedResult=null;
+        } else GAMEKIT.toast(T('rematchStarted'));
       }
-      draw(); updateResignBtn();
+      refreshUI();
+    } else if(!gameOver&&turn!==myColor){
+      refreshStatus();   // keeps the "opponent not responding" hint fresh
     }
-  }catch(e){console.error('poll',e);}
+    if(room.status==='closed') onRoomClosed();
+  }catch(e){console.warn('poll',e);}
+}
+// The opponent left (room closed or deleted): stop polling, no rematch possible.
+function onRoomClosed(){
+  if(!roomId||roomClosed) return;
+  roomClosed=true; roomStatus='closed';
+  if(pollTid){clearInterval(pollTid);pollTid=null;}
+  if(!gameOver){ gameOver=true; winnerC=0; selected=null; selectedDrop=null; legalMoves=null; closePromo(); }
+  setOnlineMsg('oppLeft','',true);
+  GAMEKIT.toast(T('oppLeft'));
+  refreshUI();
 }
 
-async function pushOnlineMove(action,nb,nh,mc){
-  const moves=getAllMoves(nb,nh,3-turn);
-  const winner=moves.length===0?(3-turn):0;
-  const st={board:JSON.stringify(nb),hands:nh,turn,moves:mc,winner,lastMove:action};
-  try{await sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'PATCH',body:JSON.stringify({state:st,updated_at:new Date().toISOString()})});lastMoveCount=mc;}catch(e){console.error(e);}
+// Push the full current state. Retries a couple of times; the UI stays locked while sending.
+async function pushOnlineState(extra={}){
+  const st=onlineState();
+  const body={state:st,updated_at:new Date().toISOString(),...extra};
+  const rid=roomId;
+  pendingPush=null;
+  pushing=true; refreshUI();
+  for(let i=0;i<3;i++){
+    try{
+      const r=await sb(`/rest/v1/rooms?id=eq.${rid}&status=neq.closed`,{method:'PATCH',body:JSON.stringify(body)});
+      if(rid!==roomId) return false;
+      pushing=false; lastRemoteChange=Date.now();
+      if(onlineMsgKey==='pushRetry') setOnlineMsg('');
+      refreshUI();
+      if(!r||!r.length) onRoomClosed();
+      return true;
+    }catch(e){
+      console.warn('push',e);
+      if(rid!==roomId) return false;
+      if(i===0) setOnlineMsg('pushRetry','',true);
+      await new Promise(r=>setTimeout(r,1000*(i+1)));
+      if(rid!==roomId) return false;
+    }
+  }
+  // Keep the move: pollRoom keeps resending it until the server accepts it.
+  pushing=false; pendingPush=body; setOnlineMsg('pushRetry','',true); refreshUI();
+  return false;
 }
-async function pushGameOver(winner){
-  const st={board:JSON.stringify(board),hands,turn,moves:lastMoveCount+1,winner,lastMove:lastMoveInfo};
-  try{await sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'PATCH',body:JSON.stringify({state:st,updated_at:new Date().toISOString()})});}catch(e){}
+
+async function hostRematch(){
+  if(myRole!=='host'||!gameOver) return;
+  if(roomClosed) return;
+  prevResult={round,winner:winnerC,reason:endReason,resignedBy};
+  round++; resetGameState(); lastMoveCount=0; rematchAsked=false;
+  setOnlineMsg('rematchStarted');
+  await pushOnlineState({status:'playing'});
+}
+async function guestRequestRematch(){
+  if(myRole!=='guest'||!gameOver||rematchAsked) return;
+  rematchAsked=true; updateRematchUI();
+  try{
+    await sb(`/rest/v1/rooms?id=eq.${roomId}&status=eq.playing`,{method:'PATCH',body:JSON.stringify({status:'rematch'})});
+  }catch(e){ rematchAsked=false; updateRematchUI(); }
 }
 
 function genCode(){const ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:6},()=>ch[Math.floor(Math.random()*ch.length)]).join('');}
@@ -862,15 +1104,15 @@ async function sb(path,opts={}){
   if(!r.ok&&r.status!==201) throw new Error(await r.text());
   const t=await r.text(); return t?JSON.parse(t):null;
 }
-initRatings({ game: GAME, sb, t: T, lang: () => lang });
-document.getElementById('help-toggle').addEventListener('click',()=>document.getElementById('help-panel').classList.toggle('open'));
+GAMEKIT.rating(GAME,{mount:'#rating-slot'});
 
 resize();
 window.addEventListener('resize',()=>{resize();draw();});
 applyLang();
 startGame();
-const hash=location.hash.slice(1);
-if(hash.length===6){document.getElementById('code-input').value=hash;document.getElementById('btn-online').click();}
+window.addEventListener('pagehide',()=>{ if(mode==='online'&&roomId) leaveOnline(true); });
+const hash=location.hash.slice(1).toUpperCase();
+if(/^[A-Z0-9]{6}$/.test(hash)){document.getElementById('btn-online').click();document.getElementById('code-input').value=hash;}
 </script>
 <script>
 (function(){
@@ -879,10 +1121,6 @@ if(hash.length===6){document.getElementById('code-input').value=hash;document.ge
     if(_started)return;_started=true;
     SND.startBGM("game");
     SND.createBtn();
-    document.querySelectorAll("canvas").forEach(function(c){
-      c.addEventListener("mousedown",function(){SND.sfx.move();});
-      c.addEventListener("touchstart",function(){SND.sfx.move();},{passive:true});
-    });
   }
   document.addEventListener("click",_startAudio,{once:true});
   document.addEventListener("keydown",_startAudio,{once:true});

@@ -69,6 +69,10 @@
 
     .card-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
     .tag { font-size: 0.65rem; padding: 3px 10px; border-radius: 20px; border: 1px solid #333; color: #666; letter-spacing: 1px; }
+    .tag.t-players { color: #aaa; border-color: #444; }
+    .tag.t-cpu { color: #8ab4f8; border-color: rgba(138,180,248,0.35); }
+    .tag.t-local { color: #fbbf24; border-color: rgba(251,191,36,0.35); }
+    .tag.t-online { color: #00d4aa; border-color: rgba(0,212,170,0.4); }
     .play-btn {
       display: block; text-align: center; padding: 12px; border-radius: 8px;
       font-family: 'Courier New', monospace; font-size: 0.9rem;
@@ -155,6 +159,7 @@
     <button class="cat-btn" data-cat="board">ボード</button>
     <button class="cat-btn" data-cat="card">カード</button>
     <button class="cat-btn" data-cat="action">アクション</button>
+    <button class="cat-btn" data-cat="local">ローカル2P</button>
     <button class="cat-btn" data-cat="online">オンライン</button>
   </div>
 </div>
@@ -188,10 +193,7 @@
           <span class="ctrl-desc start-restart2"></span>
         </div>
       </div>
-      <div class="card-tags">
-        <span class="tag">1 PLAYER</span>
-        <span class="tag">CLASSIC</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-local">LOCAL 2P</span><span class="tag">CLASSIC</span></div>
       <a href="snake.html" class="play-btn btn-snake">▶ PLAY</a>
     </div>
   </div>
@@ -224,11 +226,7 @@
           <span class="ctrl-desc sym-drag-dark"></span>
         </div>
       </div>
-      <div class="card-tags">
-        <span class="tag">1 PLAYER</span>
-        <span class="tag">DUAL CONTROL</span>
-        <span class="tag">UNIQUE</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1P</span><span class="tag">DUAL CONTROL</span><span class="tag">UNIQUE</span></div>
       <a href="symbiont.html" class="play-btn btn-symbiont">▶ PLAY</a>
     </div>
   </div>
@@ -244,11 +242,7 @@
       </div>
       <p class="card-desc" id="desc-reversi"></p>
       <div class="device-badge"><span class="icon">💻</span> PC &nbsp;|&nbsp; <span class="icon">📱</span> <span class="mobile-label"></span>&nbsp; <span class="both-label"></span></div>
-      <div class="card-tags">
-        <span class="tag">1-2 PLAYER</span>
-        <span class="tag">STRATEGY</span>
-        <span class="tag">ONLINE</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">STRATEGY</span></div>
       <a href="reversi.html" class="play-btn btn-reversi">▶ PLAY</a>
     </div>
   </div>
@@ -263,11 +257,7 @@
       </div>
       <p class="card-desc" id="desc-gomoku"></p>
       <div class="device-badge"><span class="icon">💻</span> PC &nbsp;|&nbsp; <span class="icon">📱</span> <span class="mobile-label"></span>&nbsp; <span class="both-label"></span></div>
-      <div class="card-tags">
-        <span class="tag">1-2 PLAYER</span>
-        <span class="tag">STRATEGY</span>
-        <span class="tag">ONLINE</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">STRATEGY</span></div>
       <a href="gomoku.html" class="play-btn btn-gomoku">▶ PLAY</a>
     </div>
   </div>
@@ -282,11 +272,7 @@
       </div>
       <p class="card-desc" id="desc-chess"></p>
       <div class="device-badge"><span class="icon">💻</span> PC &nbsp;|&nbsp; <span class="icon">📱</span> <span class="mobile-label"></span>&nbsp; <span class="both-label"></span></div>
-      <div class="card-tags">
-        <span class="tag">1-2 PLAYER</span>
-        <span class="tag">STRATEGY</span>
-        <span class="tag">ONLINE</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">STRATEGY</span></div>
       <a href="chess.html" class="play-btn btn-chess">▶ PLAY</a>
     </div>
   </div>
@@ -301,11 +287,7 @@
       </div>
       <p class="card-desc" id="desc-shogi"></p>
       <div class="device-badge"><span class="icon">💻</span> PC &nbsp;|&nbsp; <span class="icon">📱</span> <span class="mobile-label"></span>&nbsp; <span class="both-label"></span></div>
-      <div class="card-tags">
-        <span class="tag">1-2 PLAYER</span>
-        <span class="tag">STRATEGY</span>
-        <span class="tag">ONLINE</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">STRATEGY</span></div>
       <a href="shogi.html" class="play-btn btn-shogi">▶ PLAY</a>
     </div>
   </div>
@@ -329,11 +311,7 @@
           <span class="ctrl-desc" id="cb-space">スイング！</span>
         </div>
       </div>
-      <div class="card-tags">
-        <span class="tag">1 PLAYER</span>
-        <span class="tag">TIMING</span>
-        <span class="tag">BASEBALL</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag">BASEBALL</span></div>
       <a href="capbaseball.html" class="play-btn btn-capbb">▶ PLAY</a>
     </div>
   </div>
@@ -355,11 +333,7 @@
           <span class="key" id="kb-key-online">オンライン</span><span class="ctrl-desc" id="kb-online">2〜4人対応</span>
         </div>
       </div>
-      <div class="card-tags">
-        <span class="tag">1-4 PLAYERS</span>
-        <span class="tag">ONLINE</span>
-        <span class="tag">ACTION</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-4P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2-4P</span><span class="tag t-online">ONLINE</span><span class="tag">ACTION</span></div>
       <a href="keshibato.html" class="play-btn btn-keshibato">▶ PLAY</a>
     </div>
   </div>
@@ -386,11 +360,7 @@
           <span class="ctrl-desc" id="bikerun-tap-ctrl"></span>
         </div>
       </div>
-      <div class="card-tags">
-        <span class="tag">1 PLAYER</span>
-        <span class="tag">ENDLESS</span>
-        <span class="tag">ACTION</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1P</span><span class="tag">ENDLESS</span><span class="tag">ACTION</span></div>
       <a href="bikerun.html" class="play-btn btn-bikerun">▶ PLAY</a>
     </div>
   </div>
@@ -421,11 +391,7 @@
           <span class="ctrl-desc" id="tennis-mobile-hit"></span>
         </div>
       </div>
-      <div class="card-tags">
-        <span class="tag">1-2 PLAYERS</span>
-        <span class="tag">SPORTS</span>
-        <span class="tag">VS CPU</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag">SPORTS</span></div>
       <a href="tennis.html" class="play-btn btn-tennis">▶ PLAY</a>
     </div>
   </div>
@@ -440,7 +406,7 @@
       </div>
       <p class="card-desc" id="desc-blackjack"></p>
       <div class="device-badge"><span class="icon">💻</span> PC &nbsp;|&nbsp; <span class="icon">📱</span> <span class="mobile-label"></span>&nbsp; <span class="both-label"></span></div>
-      <div class="card-tags"><span class="tag">1 PLAYER</span><span class="tag">VS DEALER</span><span class="tag">CARD</span></div>
+      <div class="card-tags"><span class="tag t-players">1P</span><span class="tag t-cpu">VS DEALER</span><span class="tag">CARD</span></div>
       <a href="blackjack.html" class="play-btn btn-blackjack">▶ PLAY</a>
     </div>
   </div>
@@ -455,7 +421,7 @@
       </div>
       <p class="card-desc" id="desc-poker"></p>
       <div class="device-badge"><span class="icon">💻</span> PC &nbsp;|&nbsp; <span class="icon">📱</span> <span class="mobile-label"></span>&nbsp; <span class="both-label"></span></div>
-      <div class="card-tags"><span class="tag">1 PLAYER</span><span class="tag">VS CPU</span><span class="tag">CARD</span></div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">CARD</span></div>
       <a href="poker.html" class="play-btn btn-poker">▶ PLAY</a>
     </div>
   </div>
@@ -470,7 +436,7 @@
       </div>
       <p class="card-desc" id="desc-daifugo"></p>
       <div class="device-badge"><span class="icon">💻</span> PC &nbsp;|&nbsp; <span class="icon">📱</span> <span class="mobile-label"></span>&nbsp; <span class="both-label"></span></div>
-      <div class="card-tags"><span class="tag">1 PLAYER</span><span class="tag">VS 3 CPU</span><span class="tag">CARD</span></div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">CARD</span></div>
       <a href="daifugo.html" class="play-btn btn-daifugo">▶ PLAY</a>
     </div>
   </div>
@@ -485,7 +451,7 @@
       </div>
       <p class="card-desc" id="desc-sevens"></p>
       <div class="device-badge"><span class="icon">💻</span> PC &nbsp;|&nbsp; <span class="icon">📱</span> <span class="mobile-label"></span>&nbsp; <span class="both-label"></span></div>
-      <div class="card-tags"><span class="tag">1 PLAYER</span><span class="tag">VS 3 CPU</span><span class="tag">CARD</span></div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">CARD</span></div>
       <a href="sevens.html" class="play-btn btn-sevens">▶ PLAY</a>
     </div>
   </div>
@@ -500,7 +466,7 @@
       </div>
       <p class="card-desc" id="desc-memory"></p>
       <div class="device-badge"><span class="icon">💻</span> PC &nbsp;|&nbsp; <span class="icon">📱</span> <span class="mobile-label"></span>&nbsp; <span class="both-label"></span></div>
-      <div class="card-tags"><span class="tag">1 PLAYER</span><span class="tag">VS CPU</span><span class="tag">CARD</span></div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">CARD</span></div>
       <a href="memory.html" class="play-btn btn-memory">▶ PLAY</a>
     </div>
   </div>
@@ -515,7 +481,7 @@
       </div>
       <p class="card-desc" id="desc-oldmaid"></p>
       <div class="device-badge"><span class="icon">💻</span> PC &nbsp;|&nbsp; <span class="icon">📱</span> <span class="mobile-label"></span>&nbsp; <span class="both-label"></span></div>
-      <div class="card-tags"><span class="tag">1 PLAYER</span><span class="tag">VS 3 CPU</span><span class="tag">CARD</span></div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">CARD</span></div>
       <a href="oldmaid.html" class="play-btn btn-oldmaid">▶ PLAY</a>
     </div>
   </div>
@@ -537,11 +503,7 @@
           <span class="ctrl-desc" id="mc-pit">穴を選んで種を蒔く</span>
         </div>
       </div>
-      <div class="card-tags">
-        <span class="tag">1–2 PLAYER</span>
-        <span class="tag">VS CPU</span>
-        <span class="tag">BOARD GAME</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">BOARD</span></div>
       <a href="mancala.html" class="play-btn btn-mancala">▶ PLAY</a>
     </div>
   </div>
@@ -563,11 +525,7 @@
           <span class="ctrl-desc" id="c4-drop">列を選んでコマを置く</span>
         </div>
       </div>
-      <div class="card-tags">
-        <span class="tag">1–2 PLAYER</span>
-        <span class="tag">VS CPU</span>
-        <span class="tag">STRATEGY</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">STRATEGY</span></div>
       <a href="connect4.html" class="play-btn btn-connect4">▶ PLAY</a>
     </div>
   </div>
@@ -591,11 +549,7 @@
           <span class="ctrl-desc">ツモ / ロン / Pass</span>
         </div>
       </div>
-      <div class="card-tags">
-        <span class="tag">1 PLAYER</span>
-        <span class="tag">VS AI</span>
-        <span class="tag">MAHJONG</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-online">ONLINE</span><span class="tag">MAHJONG</span></div>
       <a href="mahjong.html" class="play-btn btn-mahjong">▶ PLAY</a>
     </div>
   </div>
@@ -617,11 +571,7 @@
           <span class="ctrl-desc" id="yt-dice">ダイスをキープ / 役を選択</span>
         </div>
       </div>
-      <div class="card-tags">
-        <span class="tag">1–2 PLAYER</span>
-        <span class="tag">VS CPU</span>
-        <span class="tag">DICE</span>
-      </div>
+      <div class="card-tags"><span class="tag t-players">1-2P</span><span class="tag t-cpu">VS CPU</span><span class="tag t-local">LOCAL 2P</span><span class="tag t-online">ONLINE</span><span class="tag">DICE</span></div>
       <a href="yacht.html" class="play-btn btn-yacht">▶ PLAY</a>
     </div>
   </div>
@@ -632,32 +582,32 @@
 const ITEXT = {
   ja: {
     subtitle: 'SELECT YOUR GAME',
-    descSnake: 'クラシックなスネークゲーム。エサを食べるほどヘビが成長する。壁や自分の体に当たるとゲームオーバー。',
+    descSnake: 'クラシックなスネークゲーム。エサを食べるほどヘビが成長する。壁や体に当たるとアウト。1人プレイのほか、1台のキーボードで2人対戦（ローカル2P）もできる。',
     descSymbiont: '光と闇、2つの生命体を同時に操作する唯一無二のゲーム。糸で繋がれた2体を天敵から守りながら栄養を集めろ。',
-    descReversi: 'クラシックなリバーシ（オセロ）。相手の石を挑んでひっくり返せ。CPU 対戦＆オンライン 2P に対応。時間制限・投了機能付き。',
-    descGomoku: 'フリー五目並べ。縦・横・斜めに5つ並べた方の勝ち。CPU 対戦＆オンライン 2P 対応。難易度3段階。',
-    descChess: '本格チェス。キャスリング・アンパッサン・ポーン成り完全対応。CPU 対戦＆オンライン 2P。難易度3段階。',
-    descShogi: '本格将棋。成り・打ち（持ち駒）完全対応。CPU 対戦＆オンライン 2P。難易度3段階。日英対応。',
-    descCapbaseball: 'ペットボトルキャップ野球！タイミングよくクリックしてキャップを打て。9イニング制でCPUと対戦。',
+    descReversi: 'クラシックなリバーシ（オセロ）。相手の石を挟んでひっくり返せ。CPU対戦（3段階）・ローカル2P・オンライン対戦に対応。オンラインは再戦ごとに黒白交代。時間制限（CPU/ローカル）・投了機能付き。',
+    descGomoku: 'フリー五目並べ。縦・横・斜めに5つ並べた方の勝ち。CPU対戦（3段階）・ローカル2P・オンライン対戦に対応。オンラインは再戦ごとに先手交代。',
+    descChess: '本格チェス。キャスリング・アンパッサン・ポーン成り・50手ルール対応。CPU対戦（3段階）・ローカル2P・オンライン対戦。オンラインは再戦ごとに白黒交代。',
+    descShogi: '本格将棋。成り・打ち（持ち駒）完全対応。CPU対戦（3段階）・ローカル2P・オンライン対戦。オンラインは同じルームで再戦可能。',
+    descCapbaseball: 'ペットボトルキャップ野球！タイミングよくクリックしてキャップを打て。1〜9イニングを選んで、CPU対戦または2人でローカル対戦。',
     descKeshibato: '消しゴムをドラッグして相手を場外へ弾き出せ！1〜4人対応。CPU対戦・ローカル・オンラインに対応。',
     cbClick: 'クリック / タップ',
     cbSwing: 'スイング！',
     descBlackjack: 'カジノの定番！21を超えずにディーラーより高い手を作れ。ヒットとスタンドを駆使してチップを稼ごう。ブラックジャックは配当1.5倍。',
     blackjackTitle: 'ブラックジャック',
-    descPoker: '5枚のカードで役を競うファイブカード・ドロー。残すカードを選んで交換し、CPUより強い役を作れ。ロイヤルフラッシュを狙え！',
+    descPoker: 'ファイブカード・ドロー／テキサスホールデムでCPUと勝負。ローカル2P（1台で交代）とオンラインではチップを賭けるヘッズアップ・ホールデム。ロイヤルフラッシュを狙え！',
     pokerTitle: 'ポーカー',
-    descDaifugo: 'みんな大好き大富豪！3人のCPUとカードを出し合い、いち早く手札をなくせ。8切りルール搭載。大富豪を目指せ！',
+    descDaifugo: 'みんな大好き大富豪！2〜6人でカードを出し合い、いち早く手札をなくせ。8切りルール搭載。CPU対戦・ローカル2P・オンライン（2人＋CPU）に対応。',
     daifugoTitle: '大富豪',
-    descSevens: '7を起点にカードを並べていくトランプの定番。3人のCPUと対戦。パスは3回まで。最初に手札をなくした人が勝ち！',
+    descSevens: '7を起点にカードを並べていくトランプの定番。2〜6人、パスは3回まで。最初に手札をなくした人が勝ち！CPU対戦・ローカル2P・オンライン対戦に対応。',
     sevensTitle: '七並べ',
-    descMemory: '裏向きのカードを2枚めくってペアを揃えよう。CPUの記憶力と勝負！ペアを多く取った方の勝ち。8〜18ペアで難易度調整可能。',
+    descMemory: '裏向きのカードを2枚めくってペアを揃えよう。ペアを多く取った方の勝ち。8〜18ペアで難易度調整可能。CPU対戦・ローカル2P・オンライン対戦に対応。',
     memoryTitle: '神経衰弱',
-    descOldmaid: 'ペアを捨てて、最後にババ（孤独な1枚）を持っていた人が負け。3人のCPUとドキドキの心理戦！相手の手札から1枚引こう。',
+    descOldmaid: 'ペアを捨てて、最後にババ（孤独な1枚）を持っていた人が負け。2〜6人のドキドキ心理戦！CPU対戦・ローカル2P・オンライン対戦に対応。',
     oldmaidTitle: 'ババ抜き',
-    descMancala: '古代から伝わる種まきゲーム！穴から種を拾い、反時計回りに一粒ずつ蒔こう。自分の倉に種を多く集めた方の勝ち。ボーナスターンと奪取を駆使してCPUを倒せ。',
+    descMancala: '古代から伝わる種まきゲーム！穴から種を拾い、反時計回りに一粒ずつ蒔こう。自分の倉に種を多く集めた方の勝ち。ボーナスターンと奪取を駆使せよ。CPU対戦・ローカル2P・オンライン対戦に対応。',
     mancalaTitle: 'マンカラ',
     mancalaPit: '穴を選んで種を蒔く',
-    descConnect4: '縦・横・斜めに4つ並べたら勝ち！重力で落下するコマを使った戦略ゲーム。CPU対戦＆2人対戦対応。',
+    descConnect4: '縦・横・斜めに4つ並べたら勝ち！重力で落下するコマを使った戦略ゲーム。CPU対戦（3段階）・ローカル2P・オンライン対戦に対応。',
     connect4Title: '四目並べ',
     connect4Drop: '列を選んでコマを置く',
     descBikerun: 'ネコが自転車で疾走！ジャンプで障害物をかわしつつ、魚を集めてブーストを満タンにすると無敵のダッシュが発動。障害物を粉砕して突き進め！',
@@ -668,7 +618,7 @@ const ITEXT = {
     tennisTitle: 'テニス',
     tennisMove: '左右移動',
     tennisSwing: 'サーブ / スイング',
-    descMahjong: '2〜4人打ち麻雀。AI対戦 & フレンドとのオンライン対戦に対応。ツモ和了・ロン和了に対応。',
+    descMahjong: '2〜4人打ち麻雀（東風戦）。CPU対戦（3段階）と、フレンドとのオンライン対戦（2人＋CPU）に対応。ツモ和了・ロン和了に対応。',
     descYacht: '5つのダイスで役を作る世界的定番ゲーム！3回まで振り直して12の役にスコアを記入。合計63点以上でボーナス！CPU対戦（難易度3段階）・ローカル2P・オンライン対戦対応。',
     yachtTitle: 'ヨット',
     yachtDice: 'ダイスをキープ / 役を選択',
@@ -698,32 +648,32 @@ const ITEXT = {
   },
   en: {
     subtitle: 'SELECT YOUR GAME',
-    descSnake: 'Classic snake game. Eat food to grow longer. Hit walls or your own body and it\'s game over.',
+    descSnake: 'Classic snake game. Eat food to grow longer. Hit a wall or a body and you are out. Play solo or 2P on one keyboard (local 2P).',
     descSymbiont: 'Control two life forms simultaneously in this unique game. Protect two creatures linked by a thread from predators while collecting nutrients.',
-    descReversi: 'Classic Reversi (Othello). Flank opponent\'s pieces to flip them. CPU battle & Online 2P with time controls and resign function.',
-    descGomoku: 'Free-style Gomoku. First to line 5 in a row wins. CPU battle & Online 2P. 3 difficulty levels.',
-    descChess: 'Full-featured Chess with castling, en passant, and pawn promotion. CPU battle & Online 2P. 3 difficulty levels.',
-    descShogi: 'Full-featured Shogi with promotion and drops. CPU battle & Online 2P. 3 difficulty levels. Bilingual.',
-    descCapbaseball: 'Bottle-cap baseball! Click at the right moment to hit the cap. 9-inning game vs CPU.',
+    descReversi: 'Classic Reversi (Othello). Flank your opponent\'s discs to flip them. VS CPU (3 levels), local 2P and online play. Online rematches swap colours. Time limits (CPU/local) and resign.',
+    descGomoku: 'Free-style Gomoku. First to line up 5 in a row wins. VS CPU (3 levels), local 2P and online play. Online rematches swap who moves first.',
+    descChess: 'Full-featured Chess with castling, en passant, promotion and the 50-move rule. VS CPU (3 levels), local 2P and online play. Online rematches swap colours.',
+    descShogi: 'Full-featured Shogi with promotion and drops. VS CPU (3 levels), local 2P and online play with rematches in the same room.',
+    descCapbaseball: 'Bottle-cap baseball! Click at the right moment to hit the cap. Pick 1–9 innings and play the CPU or a friend (local 2P).',
     descKeshibato: 'Drag your eraser to knock opponents off the table! 1–4 players. CPU, local, and online play.',
     cbClick: 'Click / Tap',
     cbSwing: 'Swing!',
     descBlackjack: 'The casino classic! Beat the dealer\'s hand without going over 21. Hit or stand to win chips. Blackjack pays 1.5×.',
     blackjackTitle: 'BLACKJACK',
-    descPoker: 'Five-card draw poker. Choose which cards to keep, swap the rest, and build a hand stronger than the CPU. Go for the royal flush!',
+    descPoker: 'Five-card draw or Texas Hold\'em against the CPU, plus heads-up Hold\'em with betting in local 2P (pass the device) and online. Go for the royal flush!',
     pokerTitle: 'POKER',
-    descDaifugo: 'The beloved Japanese card game! Play cards against 3 CPUs and be first to empty your hand. Includes the 8-cut rule. Become the Daifugo!',
+    descDaifugo: 'The beloved Japanese card game! 2–6 players race to empty their hands. Includes the 8-cut rule. VS CPU, local 2P and online (2 humans + CPUs).',
     daifugoTitle: 'DAIFUGO',
-    descSevens: 'A card classic — build runs out from each 7. Play against 3 CPUs. Up to 3 passes. First to empty their hand wins!',
+    descSevens: 'A card classic — build runs out from each 7. 2–6 players, up to 3 passes. First to empty their hand wins! VS CPU, local 2P and online.',
     sevensTitle: 'SEVENS',
-    descMemory: 'Flip two face-down cards to find matching pairs. Battle the CPU\'s memory! Most pairs wins. Adjustable 8–18 pairs.',
+    descMemory: 'Flip two face-down cards to find matching pairs. Most pairs wins. Adjustable 8–18 pairs. VS CPU, local 2P and online.',
     memoryTitle: 'MEMORY',
-    descOldmaid: 'Discard pairs — whoever is left holding the Old Maid (the lone card) loses. A tense psychological battle vs 3 CPUs!',
+    descOldmaid: 'Discard pairs — whoever is left holding the Old Maid (the lone card) loses. A tense 2–6 player battle! VS CPU, local 2P and online.',
     oldmaidTitle: 'OLD MAID',
-    descMancala: 'An ancient seed-sowing strategy game! Pick a pit, sow seeds one by one counterclockwise, and fill your store. Land in your store for a free turn — land in an empty pit to capture. Most seeds wins.',
+    descMancala: 'An ancient seed-sowing strategy game! Pick a pit and sow seeds one by one counterclockwise. Land in your store for a free turn, land in an empty pit to capture. Most seeds wins. VS CPU, local 2P and online.',
     mancalaTitle: 'MANCALA',
     mancalaPit: 'Choose a pit to sow',
-    descConnect4: 'Line up 4 in a row — horizontal, vertical, or diagonal — to win! Pieces fall by gravity. VS CPU & 2P local play.',
+    descConnect4: 'Line up 4 in a row — horizontal, vertical, or diagonal — to win! Pieces fall by gravity. VS CPU (3 levels), local 2P and online.',
     connect4Title: 'CONNECT FOUR',
     connect4Drop: 'Choose a column to drop',
     descBikerun: 'A cat sprints on a bike! Jump over obstacles and collect fish to fill your BOOST — then unleash an invincible DASH that smashes everything in your path.',
@@ -734,7 +684,7 @@ const ITEXT = {
     tennisTitle: 'TENNIS',
     tennisMove: 'Move left/right',
     tennisSwing: 'Serve / Swing',
-    descMahjong: 'Mahjong for 2-4 players. Play vs AI or online with friends. Supports Tsumo and Ron wins.',
+    descMahjong: 'Mahjong for 2–4 players (east round). VS CPU (3 levels) or online with a friend (2 humans + CPUs). Tsumo and Ron wins.',
     descYacht: 'The classic 5-dice game! Roll up to 3 times and fill 12 categories. Score 63+ in the upper section for a bonus! VS CPU (3 levels), local 2P & online play.',
     yachtTitle: 'YACHT DICE',
     yachtDice: 'Hold dice / pick category',
@@ -895,15 +845,15 @@ const GAME_NAMES = {
 
 // Category + online metadata per game (drives the filter chips)
 const GAME_META = {
-  snake:{cat:'action'}, symbiont:{cat:'action'}, capbaseball:{cat:'action'},
-  keshibato:{cat:'action',online:true}, bikerun:{cat:'action'}, tennis:{cat:'action'},
-  reversi:{cat:'board',online:true}, gomoku:{cat:'board',online:true},
-  chess:{cat:'board',online:true}, shogi:{cat:'board',online:true},
-  mahjong:{cat:'board',online:true}, connect4:{cat:'board',online:true},
-  mancala:{cat:'board',online:true}, yacht:{cat:'board',online:true},
-  blackjack:{cat:'card'}, poker:{cat:'card'},
-  daifugo:{cat:'card',online:true}, sevens:{cat:'card',online:true},
-  memory:{cat:'card',online:true}, oldmaid:{cat:'card',online:true},
+  snake:{cat:'action',local:true}, symbiont:{cat:'action'}, capbaseball:{cat:'action',cpu:true,local:true},
+  keshibato:{cat:'action',cpu:true,local:true,online:true}, bikerun:{cat:'action'}, tennis:{cat:'action',cpu:true,local:true},
+  reversi:{cat:'board',cpu:true,local:true,online:true}, gomoku:{cat:'board',cpu:true,local:true,online:true},
+  chess:{cat:'board',cpu:true,local:true,online:true}, shogi:{cat:'board',cpu:true,local:true,online:true},
+  mahjong:{cat:'board',cpu:true,online:true}, connect4:{cat:'board',cpu:true,local:true,online:true},
+  mancala:{cat:'board',cpu:true,local:true,online:true}, yacht:{cat:'board',cpu:true,local:true,online:true},
+  blackjack:{cat:'card'}, poker:{cat:'card',cpu:true,local:true,online:true},
+  daifugo:{cat:'card',cpu:true,local:true,online:true}, sevens:{cat:'card',cpu:true,local:true,online:true},
+  memory:{cat:'card',cpu:true,local:true,online:true}, oldmaid:{cat:'card',cpu:true,local:true,online:true},
 };
 
 // Favorites (pin to top + FAV filter), persisted as one array
@@ -935,6 +885,7 @@ function sortAndFilter() {
     const catOk = currentCat === 'all'
       || (currentCat === 'fav' && favs.has(g))
       || (currentCat === 'online' && meta.online)
+      || (currentCat === 'local' && meta.local)
       || meta.cat === currentCat;
     const vis = catOk && (!q || name.includes(q) || desc.includes(q) || g.includes(q));
     c.style.display = vis ? '' : 'none';
@@ -969,8 +920,8 @@ function updateSortLabels() {
     if (lbls[lang]?.[k]) btn.textContent = lbls[lang][k];
   });
   const clbls = {
-    ja: { all:'ALL', fav:'★ お気に入り', board:'ボード', card:'カード', action:'アクション', online:'オンライン' },
-    en: { all:'ALL', fav:'★ Favorites', board:'Board', card:'Card', action:'Action', online:'Online' }
+    ja: { all:'ALL', fav:'★ お気に入り', board:'ボード', card:'カード', action:'アクション', local:'ローカル2P', online:'オンライン' },
+    en: { all:'ALL', fav:'★ Favorites', board:'Board', card:'Card', action:'Action', local:'Local 2P', online:'Online' }
   };
   document.querySelectorAll('.cat-btn').forEach(btn => {
     const k = btn.dataset.cat;
@@ -1311,7 +1262,7 @@ document.addEventListener('keydown', function startAudioKey() {
   // Label
   ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(0,H-26,W,26);
   ctx.fillStyle='#ff6633'; ctx.font='10px Courier New'; ctx.textAlign='left';
-  ctx.fillText('CAP BASEBALL  9イニング vs CPU', 10, H-8);
+  ctx.fillText('CAP BASEBALL  VS CPU / 2P', 10, H-8);
 })();
 
 // ── Card-game Previews (shared mini-card renderer) ─────────────────
@@ -1530,7 +1481,7 @@ document.addEventListener('keydown', function startAudioKey() {
   // Label
   ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,H-26,W,26);
   ctx.fillStyle='#3b82f6';ctx.font='10px Courier New';ctx.textAlign='left';
-  ctx.fillText('四目並べ  CONNECT FOUR  vs CPU / 2P',10,H-8);
+  ctx.fillText('四目並べ  CONNECT FOUR  VS CPU / 2P / ONLINE',10,H-8);
 })();
 
 // --- Mahjong preview ---
@@ -1570,7 +1521,7 @@ document.addEventListener('keydown', function startAudioKey() {
   // Player label
   ctx.fillStyle='rgba(0,0,0,0.5)';ctx.fillRect(0,H-26,W,26);
   ctx.fillStyle='#cc3300';ctx.font='10px Courier New';ctx.textAlign='left';
-  ctx.fillText('麻雀 MAHJONG  4人打ち vs AI',10,H-8);
+  ctx.fillText('麻雀 MAHJONG  2-4人打ち VS CPU / ONLINE',10,H-8);
 })();
 
 // --- Keshi-Bato preview ---

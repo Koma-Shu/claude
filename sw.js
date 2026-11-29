@@ -1,4 +1,4 @@
-const CACHE = 'arcade-v3.46';
+const CACHE = 'arcade-v3.47';
 
 // Base path of the SW (e.g. '/claude/' on GitHub Pages, '/' on root)
 const BASE = self.location.pathname.replace(/sw\.js$/, '');
@@ -17,8 +17,8 @@ const GAME_FILES = [
   'netplay.js',
   'track.js',
   'nav.js',
+  'gamekit.js',
   'sbauth.js',
-  'ratings.js',
   'manifest.json',
   'icon-192.png',
   'icon-512.png',
