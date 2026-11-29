@@ -261,7 +261,7 @@ const DB_NAME = 'html-viewer';
 let dbp = null;
 function db(){
   if (!dbp) dbp = new Promise((res, rej) => {
-    const r = indexedDB.open(DB_NAME, 3);
+    const r = indexedDB.open(DB_NAME, 4);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('files')) d.createObjectStore('files', { keyPath: 'id' });
@@ -325,6 +325,7 @@ const EN = {
   '⚠️ この下書きを作ったあとに、ファイルが更新されています。': '⚠️ The file has been updated since this draft was made.',
   'このファイルは「コード」で編集してください': 'Edit this file in the Code tab',
   'このファイルは、スクリプトを止めた表示では内容が変わってしまう書き方を含むため、「コード」でだけ編集できます。': 'This file uses markup that would change when shown with scripts paused, so it can only be edited in the Code tab.',
+  'このファイルは別の端末で削除されました。保存せずに閉じると、編集内容は失われます。閉じますか？': 'This file was deleted on another device. Closing without saving loses your edits. Close anyway?',
   'このファイルは別の端末で削除されました。編集した内容を新しいファイルとして保存しますか？\n（キャンセルで編集内容を破棄します）': 'This file was deleted on another device. Save your edits as a new file?\n(Cancel discards your edits)',
   '新しいファイルとして保存しました': 'Saved as a new file',
   '下書きを保存できませんでした（端末の空き容量不足）。保存せずに閉じると、編集内容は失われます。閉じますか？': 'The draft could not be saved (not enough storage). Closing without saving loses your edits. Close anyway?',
@@ -664,7 +665,7 @@ async function saveFolder(fo){
   render(); scheduleSync();
 }
 async function removeFile(f){
-  dropVersions(f.id); DR.del(f.id).catch(() => {});
+  forgetEdits(f.id);
   if (!f.synced){ files = files.filter(x => x !== f); await FS.del(f.id); render(); return; }
   Object.assign(f, { deleted: true, html: '', text: '', kv: {} });
   await saveFile(f, { html: true });
@@ -697,7 +698,7 @@ async function addHtml(name, html, opts = {}){
   const rec = {
     id: uid(), name, title, text, html, size, hash, folderId: folderId || null,
     addedAt: now, updatedAt: now, openedAt: 0, tags: opts.tags || [], fav: false, kv: {},
-    deleted: false, synced: false, dirty: true, dirtyHtml: true
+    deleted: false, synced: false, dirty: true, dirtyHtml: true, ...(opts.extra || {})
   };
   files.push(rec);
   await FS.put(rec);
@@ -1397,7 +1398,7 @@ async function pull(){
     if (r.deleted){
       if (l){ files = files.filter(x => x !== l); await FS.del(l.id); }
       if (ed && ed.f.id === r.id) toast(t('編集中のファイルが別の端末で削除されました'));
-      else { dropVersions(r.id); DR.del(r.id).catch(() => {}); }
+      else forgetEdits(r.id);
       continue;
     }
     const sameBody = l && l.hash === r.hash && !l.needHtml && typeof l.html === 'string';
@@ -1819,8 +1820,16 @@ function pullEdits(){            // 今のタブの編集を ed.html に取り�
 }
 // 下書きは、どの版をもとに編集したか（baseHash）と一緒に残す。復元後に保存するとき、
 // その間に別の端末で更新されていれば上書きの確認が出る
+const LS_DRAFT = id => 'hv.edraft.' + id;
+// 下書き・以前の版をすべて消す（ファイルが削除されたとき）
+function forgetEdits(id){ dropVersions(id); DR.del(id).catch(() => {}); lsDel(LS_DRAFT(id)); }
+function discardDraft(id){ DR.del(id).catch(() => {}); lsDel(LS_DRAFT(id)); }
+// 編集中のファイルが（別の端末で）削除されたか
+const edGone = () => !!ed && !files.some(x => x.id === ed.f.id && !x.deleted);
 async function flushDraft(){
-  if (!ed || !ed.dirty) return true;
+  if (!ed) return true;
+  if (edGone()){ forgetEdits(ed.f.id); return true; }   // 削除済みのファイルの下書きは残さない
+  if (!ed.dirty) return true;
   const f = ed.f, html = edCurrentHtml(), baseHash = ed.baseHash;
   try {
     if (html !== f.html) await DR.put({ fileId: f.id, html, baseHash, savedAt: Date.now() });
@@ -1840,13 +1849,20 @@ async function openEditor(id){
   closeSheet();
   let draft = null;
   try { draft = await tx('drafts', 'readonly', s => s.get(id)); } catch {}
+  try {
+    const st = JSON.parse(lsGet(LS_DRAFT(id)) || 'null');
+    if (st && typeof st.html === 'string' && (!draft || (st.savedAt || 0) > (draft.savedAt || 0))){
+      draft = { fileId: id, ...st };
+      DR.put(draft).then(() => lsDel(LS_DRAFT(id))).catch(() => {});
+    } else if (st) lsDel(LS_DRAFT(id));
+  } catch { lsDel(LS_DRAFT(id)); }
   ed = { f, tab: null, html: f.html, baseHash: f.hash, dirty: false, visualDirty: false, codeDirty: false };
   if (draft && draft.html !== f.html){
     const changed = draft.baseHash !== f.hash;
     const msg = t('保存していない編集が残っています。復元しますか？\n（キャンセルで破棄して最新の内容を開きます）')
       + (changed ? '\n\n' + t('⚠️ この下書きを作ったあとに、ファイルが更新されています。') : '');
     if (confirm(msg)){ ed.html = draft.html; ed.baseHash = draft.baseHash; ed.dirty = true; }
-    else DR.del(id).catch(() => {});
+    else discardDraft(id);
   }
   ed.textOk = textEditable(ed.html);
   applyEditorText();
@@ -1890,8 +1906,9 @@ function mountEdFrame(html){
 }
 function showEdTab(tab){
   if (!ed) return;
-  if (tab === 'visual' && !ed.textOk){ toast(t('このファイルは「コード」で編集してください')); tab = 'code'; }
   if (ed.tab) pullEdits();
+  ed.textOk = textEditable(ed.html);          // 「コード」で書き換えた内容で判定し直す
+  if (tab === 'visual' && !ed.textOk){ toast(t('このファイルは「コード」で編集してください')); tab = 'code'; }
   ed.tab = tab;
   $('editor').querySelectorAll('[data-edtab]').forEach(b => b.classList.toggle('on', b.dataset.edtab === tab));
   $('edVisual').hidden = tab !== 'visual';
@@ -1946,22 +1963,24 @@ async function renderVersions(){
 async function saveEditor(){
   if (!ed) return;
   pullEdits();
-  const f = ed.f, html = ed.html;
+  let f = ed.f; const html = ed.html;
   // 編集中に別の端末でファイルが削除された
-  const live = files.find(x => x.id === f.id);
-  if (!live || live !== f || live.deleted){
+  const live = files.find(x => x.id === f.id && !x.deleted);
+  if (!live){
     if (confirm(t('このファイルは別の端末で削除されました。編集した内容を新しいファイルとして保存しますか？\n（キャンセルで編集内容を破棄します）'))){
-      const rec = await addHtml(f.name, html, { folderId: f.folderId || null, forceNew: true, tags: [...(f.tags || [])] });
+      const rec = await addHtml(f.name, html, { folderId: f.folderId || null, forceNew: true, tags: [...(f.tags || [])],
+        extra: { hidden: !!f.hidden, fav: !!f.fav, kv: { ...(f.kv || {}) } } });   // 隠しファイルは隠したまま
       render(); toast(t('新しいファイルとして保存しました'));
-      DR.del(f.id).catch(() => {}); dropVersions(f.id);
+      forgetEdits(f.id);
       ed.dirty = false; closeEditor();
       return rec;
     }
-    DR.del(f.id).catch(() => {}); dropVersions(f.id);
+    forgetEdits(f.id);
     ed.dirty = false; closeEditor();
     return;
   }
-  if (html === f.html){ DR.del(f.id).catch(() => {}); ed.dirty = false; closeEditor(); toast(t('変更はありません')); return; }
+  if (live !== f) f = ed.f = live;      // バックアップの復元などで同じファイルの記録が差し替わった
+  if (html === f.html){ discardDraft(f.id); ed.dirty = false; closeEditor(); toast(t('変更はありません')); return; }
   if (f.hash !== ed.baseHash && !confirm(t('編集中に、このファイルが別の端末で更新されました。こちらの内容で上書きしますか？'))) return;
   try {
     await VS.put({ id: uid(), fileId: f.id, html: f.html, size: f.size, savedAt: Date.now() });
@@ -1972,7 +1991,7 @@ async function saveEditor(){
   if (!f.title || f.title === before.title) f.title = after.title;   // 自動で付いたタイトルだけ追従させる
   Object.assign(f, { html, text: after.text, size: new Blob([html]).size, hash: hashStr(html), needHtml: false });
   await saveFile(f, { html: true });
-  await DR.del(f.id).catch(() => {});
+  await DR.del(f.id).catch(() => {}); lsDel(LS_DRAFT(f.id));
   const reopen = current && current.id === f.id;
   ed.dirty = false;
   closeEditor();
@@ -2038,7 +2057,10 @@ function applyEditorText(){
 }
 
 $('edClose').onclick = async () => {
-  if (ed && ed.dirty && edCurrentHtml() !== ed.f.html){
+  if (ed && ed.dirty && edGone()){
+    if (!confirm(t('このファイルは別の端末で削除されました。保存せずに閉じると、編集内容は失われます。閉じますか？'))) return;
+    forgetEdits(ed.f.id); ed.dirty = false;
+  } else if (ed && ed.dirty && edCurrentHtml() !== ed.f.html){
     const kept = await flushDraft();
     const msg = kept ? t('保存せずに閉じますか？（編集内容は下書きとして残り、次に開いたときに復元できます）')
                      : t('下書きを保存できませんでした（端末の空き容量不足）。保存せずに閉じると、編集内容は失われます。閉じますか？');
@@ -2055,8 +2077,17 @@ $('edNext').onclick = edFindNext;
 $('edRep').onclick = edReplace;
 $('edRepAll').onclick = edReplaceAll;
 $('edQ').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); edFindNext(); } });
-addEventListener('pagehide', () => { flushDraft(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) flushDraft(); });
+// ページを離れるときは IndexedDB の書き込みが終わる前に止められることがあるので、
+// 同期的に書ける localStorage にも控えを残す（次に開いたとき新しい方を使う）
+function stashDraft(){
+  if (!ed || !ed.dirty || edGone()) return;
+  const html = edCurrentHtml();
+  if (html !== ed.f.html) lsSet(LS_DRAFT(ed.f.id), JSON.stringify({ html, baseHash: ed.baseHash, savedAt: Date.now() }));
+}
+addEventListener('pagehide', () => { stashDraft(); flushDraft(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden){ stashDraft(); flushDraft(); } });
+// 以前の試作版が残した下書きの控え（形式が違う）を片付ける
+try { Object.keys(localStorage).filter(k => k.startsWith('hv.draft.')).forEach(lsDel); } catch {}
 
 // ---------- theme / prefs ----------
 function applyTheme(){
