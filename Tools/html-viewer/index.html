@@ -136,6 +136,31 @@
   #vbar.dim{opacity:.35;}
   #vbar.top{bottom:auto;top:calc(env(safe-area-inset-top) + 10px);}
 
+  /* ---------- editor ---------- */
+  #editor{position:fixed;inset:0;z-index:15;background:var(--bg);display:none;flex-direction:column;}
+  #editor.show{display:flex;}
+  .ed-top{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:var(--panel);border-bottom:1px solid var(--line);}
+  .ed-top .ttl{flex:1;min-width:0;font-weight:600;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;}
+  .ed-top .btn{height:36px;padding:0 14px;flex:none;}
+  .ed-tabs{display:flex;gap:6px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;}
+  .ed-tabs::-webkit-scrollbar{display:none;}
+  .ed-find{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);}
+  .ed-find input{flex:1 1 120px;min-width:0;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px;}
+  .ed-find button{height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:.82rem;}
+  .ed-note{font-size:.74rem;color:var(--muted);padding:6px 12px;line-height:1.6;}
+  .ed-note:empty{display:none;}
+  .ed-body{flex:1;position:relative;min-height:0;}
+  #edVisual{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;}
+  #edCode{position:absolute;inset:0;width:100%;height:100%;border:0;margin:0;padding:12px 12px calc(env(safe-area-inset-bottom) + 12px);resize:none;
+    font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel);color:var(--text);white-space:pre;overflow:auto;tab-size:2;}
+  #edCode.wrap{white-space:pre-wrap;word-break:break-all;}
+  @media (hover:none){ #edCode{font-size:16px;} }   /* iPhone は16px未満の入力欄にフォーカスすると拡大するため */
+  #edHistory{position:absolute;inset:0;overflow:auto;padding:12px 12px calc(env(safe-area-inset-bottom) + 12px);}
+  .ver{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;}
+  .ver .meta{flex:1;min-width:0;font-size:.84rem;}
+  .ver .meta small{display:block;color:var(--muted);font-size:.72rem;}
+  .ver button{flex:none;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:.8rem;}
+
   #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%);z-index:40;
     background:var(--text);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:.84rem;opacity:0;pointer-events:none;
     transition:opacity .2s;max-width:90vw;text-align:center;}
@@ -184,7 +209,35 @@
   <div id="vbar">
     <button id="vBack" aria-label="戻る">‹</button>
     <button id="vReload" aria-label="再読み込み">↻</button>
+    <button id="vEdit" aria-label="編集">✎</button>
     <button id="vMenu" aria-label="メニュー">⋯</button>
+  </div>
+</div>
+
+<div id="editor" role="dialog" aria-modal="true">
+  <div class="ed-top">
+    <button class="btn" id="edClose"></button>
+    <span class="ttl" id="edTitle"></span>
+    <button class="btn primary" id="edSave"></button>
+  </div>
+  <div class="ed-tabs">
+    <button class="chip" data-edtab="visual"></button>
+    <button class="chip" data-edtab="code"></button>
+    <button class="chip" data-edtab="history"></button>
+    <span style="flex:1"></span>
+    <button class="chip" id="edFindBtn">🔍</button>
+    <button class="chip" id="edWrapBtn"></button>
+  </div>
+  <div class="ed-find" id="edFind" hidden>
+    <input id="edQ" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <input id="edR" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button id="edNext"></button><button id="edRep"></button><button id="edRepAll"></button>
+  </div>
+  <div class="ed-note" id="edNote"></div>
+  <div class="ed-body">
+    <iframe id="edVisual" title="edit" sandbox="allow-same-origin"></iframe>
+    <textarea id="edCode" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off"></textarea>
+    <div id="edHistory"></div>
   </div>
 </div>
 
@@ -206,11 +259,12 @@ const DB_NAME = 'html-viewer';
 let dbp = null;
 function db(){
   if (!dbp) dbp = new Promise((res, rej) => {
-    const r = indexedDB.open(DB_NAME, 2);
+    const r = indexedDB.open(DB_NAME, 3);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('files')) d.createObjectStore('files', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('folders')) d.createObjectStore('folders', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('versions')) d.createObjectStore('versions', { keyPath: 'id' });   // 編集前の版（この端末だけ）
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -232,7 +286,7 @@ const store = name => ({
   del: id => tx(name, 'readwrite', s => s.delete(id)),
   clear: () => tx(name, 'readwrite', s => s.clear()),
 });
-const FS = store('files'), DS = store('folders');
+const FS = store('files'), DS = store('folders'), VS = store('versions');
 
 // ---------- state ----------
 let files = [];            // tombstones (deleted:true) stay until pushed
@@ -255,6 +309,31 @@ const $ = id => document.getElementById(id);
 // ---------- i18n（日本語 / English） ----------
 // 文言は日本語の原文をキーにし、英語表示のときだけ EN から引く。{name} などは vars で置き換える。
 const EN = {
+  '📝 内容を編集': '📝 Edit content',
+  '文字の直接編集・コード編集・以前の版に戻す': 'Edit text directly, edit code, or restore an earlier version',
+  '編集': 'Edit',
+  '閉じる': 'Close',
+  '保存': 'Save',
+  '文字': 'Text',
+  'コード': 'Code',
+  '履歴': 'History',
+  '折り返し': 'Wrap',
+  '検索': 'Find',
+  '置換後': 'Replace with',
+  '次へ': 'Next',
+  '置換': 'Replace',
+  'すべて置換': 'Replace all',
+  '見つかりません': 'Not found',
+  '{n} 件置換しました': 'Replaced {n}',
+  '文字をタップして直接書き換えられます。編集中はページの動き（スクリプト）を止めているため、スクリプトで表示される部分は「コード」で編集してください。': 'Tap any text to change it. Scripts are paused while editing, so edit parts that scripts generate in the Code tab.',
+  '保存するたびに、保存前の内容がこの端末に最大{n}件残ります。': 'Each save keeps the previous content on this device (up to {n} versions).',
+  'この版に戻す': 'Restore',
+  'まだ以前の版はありません。': 'No earlier versions yet.',
+  '以前の版を読み込みました。「保存」で確定します': 'Earlier version loaded. Tap Save to keep it',
+  '変更はありません': 'No changes',
+  '編集中に、このファイルが別の端末で更新されました。こちらの内容で上書きしますか？': 'This file was updated on another device while you were editing. Overwrite it with your version?',
+  '保存していない編集が残っています。復元しますか？\n（キャンセルで破棄して最新の内容を開きます）': 'You have unsaved edits. Restore them?\n(Cancel discards them and opens the latest content)',
+  '保存せずに閉じますか？（編集内容は下書きとして残り、次に開いたときに復元できます）': 'Close without saving? (Your edits are kept as a draft and can be restored next time)',
   '自動ロックまでの時間': 'Auto-lock after',
   'アプリを離れたらすぐ': 'Immediately after leaving',
   '手動でロックするまで': 'Only when I lock it',
@@ -493,6 +572,7 @@ function applyStaticText(){
   $('vBack').setAttribute('aria-label', t('戻る'));
   $('vReload').setAttribute('aria-label', t('再読み込み'));
   $('vMenu').setAttribute('aria-label', t('メニュー'));
+  $('vEdit').setAttribute('aria-label', t('編集'));
   $('drop').textContent = t('ここにドロップして追加');
 }
 
@@ -565,6 +645,7 @@ async function saveFolder(fo){
   render(); scheduleSync();
 }
 async function removeFile(f){
+  dropVersions(f.id); lsDel('hv.draft.' + f.id);
   if (!f.synced){ files = files.filter(x => x !== f); await FS.del(f.id); render(); return; }
   Object.assign(f, { deleted: true, html: '', text: '', kv: {} });
   await saveFile(f, { html: true });
@@ -832,6 +913,7 @@ function sheetItem(id){
   openSheet(`<h2>${esc(f.title || f.name)}</h2>
     <button class="menu-btn" data-act="open" data-id="${id}">${t('▶︎ 開く')}</button>
     <button class="menu-btn" data-act="fav" data-id="${id}">${f.fav ? t('☆ お気に入りから外す') : t('★ お気に入りに追加')}</button>
+    <button class="menu-btn" data-act="editcontent" data-id="${id}">${t('📝 内容を編集')}<small>${t('文字の直接編集・コード編集・以前の版に戻す')}</small></button>
     <button class="menu-btn" data-act="edit" data-id="${id}">${t('✎ 名前・タグを編集')}</button>
     <button class="menu-btn" data-act="move" data-id="${id}">${t('↪︎ フォルダへ移動')}<small>${t('現在: {path}（長押しでドラッグしても移動できます）', { path: esc(pathText(f.folderId)) })}</small></button>
     <button class="menu-btn" data-act="togglehidefile" data-id="${id}">${f.hidden ? t('👁 隠しファイルを解除') : t('🔒 隠しファイルにする')}<small>${f.hidden ? t('常に表示します') : t('Face ID（またはPIN）で解除するまで、一覧にも検索にも表示されません')}</small></button>
@@ -945,6 +1027,7 @@ async function act(a, id){
     case 'open': closeSheet(); openViewer(id); break;
     case 'fav': f.fav = !f.fav; await saveFile(f); closeSheet(); break;
     case 'edit': sheetEdit(id); break;
+    case 'editcontent': openEditor(id); break;
     case 'share': await shareFile(f); break;
     case 'resetkv':
       if (confirm(t('このページの保存データ（localStorage）を消去しますか？'))){ f.kv = {}; await saveFile(f); closeSheet(); toast(t('リセットしました')); }
@@ -1134,6 +1217,7 @@ async function unlock(){
   return ok;
 }
 function lock(auto){
+  if (ed && (ed.f.hidden || inHidden(ed.f.folderId))){ flushDraft(); hideEditor(); }
   if (current && (current.hidden || inHidden(current.folderId))){
     if (auto) ssSet('hv.resume', current.id);
     closeViewer(true);
@@ -1522,6 +1606,7 @@ window.addEventListener('message', e => {
 });
 
 window.addEventListener('popstate', () => {
+  if (ed){ flushDraft(); hideEditor(); return; }   // 編集画面の「戻る」は編集を閉じるだけ（下書きは残る）
   const v = location.hash.match(/^#view=(.+)$/), fo = location.hash.match(/^#folder=(.+)$/);
   if (v) return openViewer(v[1], true);
   cwd = fo ? fo[1] : null;
@@ -1653,9 +1738,212 @@ $('list').addEventListener('contextmenu', e => { if (e.target.closest('.item')) 
 $('vBack').onclick = () => { if (history.state && history.state.view) history.back(); else closeViewer(true); };
 $('vReload').onclick = () => { if (current) openViewer(current.id, true); toast(t('再読み込みしました')); };
 $('vMenu').onclick = () => current && sheetItem(current.id);
+$('vEdit').onclick = () => current && openEditor(current.id);
 
 function dimSoon(){ const b = $('vbar'); b.classList.remove('dim'); clearTimeout(dimSoon._t); dimSoon._t = setTimeout(() => b.classList.add('dim'), 2500); }
 $('vbar').addEventListener('pointerdown', dimSoon);
+
+// =========================================================================
+// 内容の編集（文字を直接編集 / コード / 以前の版）
+// 文字タブはスクリプトを止めた状態（sandbox に allow-scripts なし）でページを表示し、
+// designMode で書き換える。スクリプトが動かないので、編集結果をそのまま HTML に戻せる。
+// 保存前の版はこの端末に20件まで残し、保存していない編集は下書きとして localStorage に残す。
+// =========================================================================
+const MAX_VERSIONS = 20;
+let ed = null;   // { f, tab, html, baseHash, dirty, visualDirty, codeDirty }
+
+function serializeDoc(doc){
+  const dt = doc.doctype;
+  const head = !dt ? '' : '<!DOCTYPE ' + dt.name + (dt.publicId ? ' PUBLIC "' + dt.publicId + '"' : (dt.systemId ? ' SYSTEM' : '')) + (dt.systemId ? ' "' + dt.systemId + '"' : '') + '>\n';
+  return head + doc.documentElement.outerHTML;
+}
+const visualDoc = () => { try { return $('edVisual').contentDocument; } catch { return null; } };
+function edCurrentHtml(){
+  if (!ed) return '';
+  if (ed.tab === 'visual' && ed.visualDirty){ const d = visualDoc(); if (d && d.documentElement) return serializeDoc(d); }
+  if (ed.tab === 'code' && ed.codeDirty) return $('edCode').value;
+  return ed.html;
+}
+function pullEdits(){            // 今のタブの編集を ed.html に取り込む
+  if (!ed) return;
+  ed.html = edCurrentHtml(); ed.visualDirty = false; ed.codeDirty = false;
+}
+function flushDraft(){
+  if (!ed || !ed.dirty) return;
+  const html = edCurrentHtml();
+  if (html !== ed.f.html) lsSet('hv.draft.' + ed.f.id, html); else lsDel('hv.draft.' + ed.f.id);
+}
+function markDirty(){
+  ed.dirty = true;
+  clearTimeout(markDirty._t); markDirty._t = setTimeout(flushDraft, 1000);
+}
+
+async function openEditor(id){
+  const f = files.find(x => x.id === id);
+  if (!f || !fileVisible(f)) return;
+  if (f.needHtml){ toast(t('本文がまだこの端末に届いていません。オンラインで開いてください')); return; }
+  closeSheet();
+  ed = { f, tab: null, html: f.html, baseHash: f.hash, dirty: false, visualDirty: false, codeDirty: false };
+  const draft = lsGet('hv.draft.' + id);
+  if (draft != null && draft !== f.html){
+    if (confirm(t('保存していない編集が残っています。復元しますか？\n（キャンセルで破棄して最新の内容を開きます）'))){ ed.html = draft; ed.dirty = true; }
+    else lsDel('hv.draft.' + id);
+  }
+  applyEditorText();
+  $('edTitle').textContent = f.title || f.name;
+  $('edCode').classList.toggle('wrap', lsGet('hv.ed.wrap') !== '0');
+  $('edFind').hidden = true;
+  $('editor').classList.add('show');
+  history.pushState({ ...(history.state || {}), edit: id }, '', location.href);
+  showEdTab('visual');
+}
+function hideEditor(){
+  if (!ed) return;
+  clearTimeout(markDirty._t);
+  $('editor').classList.remove('show');
+  mountEdFrame(null);
+  $('edCode').value = '';
+  ed = null;
+}
+// 編集画面を閉じる（ボタンから）。履歴に積んだ分は戻る操作で消す
+function closeEditor(){
+  if (history.state && history.state.edit) history.back(); else { flushDraft(); hideEditor(); }
+}
+function mountEdFrame(html){
+  const old = $('edVisual'), fr = document.createElement('iframe');
+  ['id', 'title', 'sandbox'].forEach(a => fr.setAttribute(a, old.getAttribute(a)));
+  fr.hidden = old.hidden;
+  if (html != null){
+    fr.addEventListener('load', () => {
+      const d = fr.contentDocument; if (!d || !ed) return;
+      try { d.designMode = 'on'; } catch {}
+      d.addEventListener('input', () => { if (ed && ed.tab === 'visual'){ ed.visualDirty = true; markDirty(); } });
+      d.addEventListener('click', e => { if (e.target.closest && e.target.closest('a')) e.preventDefault(); }, true);   // リンクで移動しない
+    }, { once: true });
+    fr.srcdoc = html;
+  }
+  old.replaceWith(fr);
+}
+function showEdTab(tab){
+  if (!ed) return;
+  if (ed.tab) pullEdits();
+  ed.tab = tab;
+  $('editor').querySelectorAll('[data-edtab]').forEach(b => b.classList.toggle('on', b.dataset.edtab === tab));
+  $('edVisual').hidden = tab !== 'visual';
+  $('edCode').hidden = tab !== 'code';
+  $('edHistory').hidden = tab !== 'history';
+  $('edFindBtn').hidden = $('edWrapBtn').hidden = tab !== 'code';
+  if (tab !== 'code') $('edFind').hidden = true;
+  $('edNote').textContent = tab === 'visual' ? t('文字をタップして直接書き換えられます。編集中はページの動き（スクリプト）を止めているため、スクリプトで表示される部分は「コード」で編集してください。')
+    : tab === 'code' ? '' : t('保存するたびに、保存前の内容がこの端末に最大{n}件残ります。', { n: MAX_VERSIONS });
+  if (tab === 'visual') mountEdFrame(ed.html);
+  if (tab === 'code') $('edCode').value = ed.html;
+  if (tab === 'history') renderVersions();
+}
+
+async function versionsOf(fileId){
+  return (await VS.all()).filter(v => v.fileId === fileId).sort((a, b) => b.savedAt - a.savedAt);
+}
+async function dropVersions(fileId){
+  try { for (const v of await versionsOf(fileId)) await VS.del(v.id); } catch {}
+}
+async function renderVersions(){
+  const list = await versionsOf(ed.f.id);
+  if (!ed || ed.tab !== 'history') return;
+  $('edHistory').innerHTML = list.length ? list.map(v => `<div class="ver">
+      <div class="meta">${esc(new Date(v.savedAt).toLocaleString(locale()))}<small>${fmtSize(v.size || 0)}</small></div>
+      <button data-ver="${v.id}">${t('この版に戻す')}</button>
+    </div>`).join('') : `<div class="empty">${t('まだ以前の版はありません。')}</div>`;
+  $('edHistory').querySelectorAll('[data-ver]').forEach(b => b.onclick = () => {
+    const v = list.find(x => x.id === b.dataset.ver); if (!v) return;
+    ed.html = v.html; markDirty();
+    showEdTab('visual');
+    toast(t('以前の版を読み込みました。「保存」で確定します'));
+  });
+}
+
+async function saveEditor(){
+  if (!ed) return;
+  pullEdits();
+  const f = ed.f, html = ed.html;
+  if (html === f.html){ lsDel('hv.draft.' + f.id); closeEditor(); toast(t('変更はありません')); return; }
+  if (f.hash !== ed.baseHash && !confirm(t('編集中に、このファイルが別の端末で更新されました。こちらの内容で上書きしますか？'))) return;
+  try {
+    await VS.put({ id: uid(), fileId: f.id, html: f.html, size: f.size, savedAt: Date.now() });
+    const old = await versionsOf(f.id);
+    for (const v of old.slice(MAX_VERSIONS)) await VS.del(v.id);
+  } catch {}
+  const before = analyze(f.html), after = analyze(html);
+  if (!f.title || f.title === before.title) f.title = after.title;   // 自動で付いたタイトルだけ追従させる
+  Object.assign(f, { html, text: after.text, size: new Blob([html]).size, hash: hashStr(html), needHtml: false });
+  await saveFile(f, { html: true });
+  lsDel('hv.draft.' + f.id);
+  const reopen = current && current.id === f.id;
+  ed.dirty = false;
+  closeEditor();
+  if (reopen) setTimeout(() => openViewer(f.id, true), 50);   // 表示中なら新しい内容で開き直す
+  toast(t('保存しました'));
+}
+
+// ---- コードの検索・置換
+function edFindNext(){
+  const ta = $('edCode'), q = $('edQ').value;
+  if (!q) return;
+  let i = ta.value.indexOf(q, ta.selectionEnd);
+  if (i < 0) i = ta.value.indexOf(q);
+  if (i < 0){ toast(t('見つかりません')); return; }
+  ta.focus(); ta.setSelectionRange(i, i + q.length);
+  const line = ta.value.slice(0, i).split('\n').length;
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+  ta.scrollTop = Math.max(0, (line - 4) * lh);
+}
+function edReplace(){
+  const ta = $('edCode'), q = $('edQ').value;
+  if (!q) return;
+  if (ta.value.slice(ta.selectionStart, ta.selectionEnd) === q){
+    ta.setRangeText($('edR').value, ta.selectionStart, ta.selectionEnd, 'end');
+    ed.codeDirty = true; markDirty();
+  }
+  edFindNext();
+}
+function edReplaceAll(){
+  const ta = $('edCode'), q = $('edQ').value;
+  if (!q) return;
+  const n = ta.value.split(q).length - 1;
+  if (!n){ toast(t('見つかりません')); return; }
+  ta.value = ta.value.split(q).join($('edR').value);
+  ed.codeDirty = true; markDirty();
+  toast(t('{n} 件置換しました', { n }));
+}
+
+function applyEditorText(){
+  $('edClose').textContent = t('閉じる');
+  $('edSave').textContent = t('保存');
+  const tabs = { visual: t('文字'), code: t('コード'), history: t('履歴') };
+  $('editor').querySelectorAll('[data-edtab]').forEach(b => b.textContent = tabs[b.dataset.edtab]);
+  $('edWrapBtn').textContent = t('折り返し');
+  $('edQ').placeholder = t('検索');
+  $('edR').placeholder = t('置換後');
+  $('edNext').textContent = t('次へ');
+  $('edRep').textContent = t('置換');
+  $('edRepAll').textContent = t('すべて置換');
+}
+
+$('edClose').onclick = () => {
+  if (ed && ed.dirty && edCurrentHtml() !== ed.f.html && !confirm(t('保存せずに閉じますか？（編集内容は下書きとして残り、次に開いたときに復元できます）'))) return;
+  closeEditor();
+};
+$('edSave').onclick = saveEditor;
+$('editor').querySelectorAll('[data-edtab]').forEach(b => b.onclick = () => showEdTab(b.dataset.edtab));
+$('edCode').addEventListener('input', () => { if (ed){ ed.codeDirty = true; markDirty(); } });
+$('edFindBtn').onclick = () => { $('edFind').hidden = !$('edFind').hidden; if (!$('edFind').hidden) $('edQ').focus(); };
+$('edWrapBtn').onclick = () => { const on = !$('edCode').classList.contains('wrap'); $('edCode').classList.toggle('wrap', on); lsSet('hv.ed.wrap', on ? '1' : '0'); };
+$('edNext').onclick = edFindNext;
+$('edRep').onclick = edReplace;
+$('edRepAll').onclick = edReplaceAll;
+$('edQ').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); edFindNext(); } });
+addEventListener('pagehide', flushDraft);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushDraft(); });
 
 // ---------- theme / prefs ----------
 function applyTheme(){
