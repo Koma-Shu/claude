@@ -127,6 +127,7 @@ function applyLang() {
   document.getElementById('btn-submit-score').textContent = T('submit');
   document.getElementById('btn-skip-score').textContent = T('skip');
   if (!gameRunning && !gameStarted) document.getElementById('message').textContent = T('tap');
+  else if (!gameRunning && gameStarted) document.getElementById('message').textContent = T('restart');
   // Re-render the localized GAME OVER overlay text on the canvas
   if (!gameRunning && gameStarted) { drawScene(); drawGameOver(); }
   if (document.getElementById('score-dialog').classList.contains('open')) setDialogMsg(dialogScore);
@@ -895,6 +896,7 @@ document.getElementById('btn-submit-score').addEventListener('click', async () =
   localStorage.setItem('playerName', name);
   document.getElementById('score-dialog').classList.remove('open');
   document.getElementById('player-name-input').blur();
+  { const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur(); }
   try { await submitScore(dialogScore, name); }
   catch (e) { console.warn(e); if (typeof GAMEKIT !== 'undefined') GAMEKIT.toast(T('sendFail')); }
   finally { submittingScore = false; }
@@ -907,6 +909,7 @@ document.getElementById('player-name-input').addEventListener('keydown', e => {
 document.getElementById('btn-skip-score').addEventListener('click', () => {
   document.getElementById('score-dialog').classList.remove('open');
   document.getElementById('player-name-input').blur();
+  const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur();
 });
 
 // Controls
@@ -915,12 +918,27 @@ document.addEventListener('keydown', e => {
   if (!JUMP_KEYS.includes(e.code)) return;
   const tg = e.target;
   if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
-  // Let Space/Enter activate a focused button (rules, rating, sound...) normally
-  if (tg && tg.tagName === 'BUTTON' && e.code === 'Space') return;
+  // Space on a focused button: inside an open dialog/GAMEKIT panel it always activates the button.
+  // Elsewhere it activates the button only between runs (keyboard users: Tab to "? Rules" + Space);
+  // during a run Space is always a jump. Pointer clicks blur buttons (see below), so this only
+  // applies to keyboard-focused buttons.
+  if (tg && tg.closest && tg.tagName === 'BUTTON' && e.code === 'Space') {
+    if (tg.closest('#score-dialog.open, .gk-ov.gk-open')) return;
+    if (!gameRunning) return;
+  }
   e.preventDefault();
+  if (tg && tg !== document.body && tg.blur) tg.blur();
   if (e.repeat && !gameRunning) return; // a held key must not auto-restart
   jump();
 });
+
+// A pointer click on a page button must not leave focus there (so Space keeps meaning "jump"/"restart").
+// e.detail > 0 only for real pointer clicks; keyboard activation (detail 0) keeps focus for a11y.
+document.addEventListener('click', e => {
+  if (!e.detail) return;
+  const b = e.target && e.target.closest && e.target.closest('button');
+  if (b && !b.closest('.gk-ov.gk-open') && b.blur) b.blur();
+}, true); // capture: some kit buttons stop propagation
 
 // Jump on pointer down (more responsive than click/touchend); works for mouse, touch and pen
 canvas.addEventListener('pointerdown', e => {
@@ -957,6 +975,9 @@ if (typeof GAMEKIT !== 'undefined') {
   });
   GAMEKIT.rating(GAME, { mount: '#rating-slot' });
 }
+// Create the sound buttons up front so the GAMEKIT bar is already in its final position
+// (creating them on first input shifted #gk-bar between pointerdown and click).
+if (typeof SND !== 'undefined' && SND.createBtn) SND.createBtn(document.body);
 </script>
 <script>
 (function () {
@@ -965,7 +986,6 @@ if (typeof GAMEKIT !== 'undefined') {
     if (_started) return; _started = true;
     if (typeof SND !== 'undefined') {
       if (typeof gameRunning !== 'undefined' && gameRunning) SND.startBGM && SND.startBGM("game");
-      SND.createBtn && SND.createBtn();
     }
   }
   document.addEventListener("click", _startAudio, { once: true });

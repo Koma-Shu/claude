@@ -133,35 +133,38 @@ let viewer=-1;         // local2p: seat whose hole cards are face up (-1 = none,
 let huBottom=0;        // local2p: seat drawn at the bottom of the table
 let myIdx=0;           // online: 0 = host, 1 = guest
 let onlineRole=null,roomId=null,onlineSeq=-1,sbar=null,pushQ=Promise.resolve(),pushing=0,lastPushed=null;
+let staleSeen=-1,lastPushDone=0,leftSent=null;
 let sending=false,sendTid=null,oppLeft=false,lastActId=null,trackedKey=null,fxKey=null;
 const RNAMES=['hc','pair','twopair','trips','straight','flush','fh','quads','sf','rf'];
 
 // ── Hand evaluation ───────────────────────────────────────────────
 function evalHand(h){
-  const vals=h.map(c=>c.value).sort((a,b)=>a-b);
+  // Ranking values: A=14 (high) everywhere except the wheel straight A-2-3-4-5 (high card 5).
+  const hv=h.map(c=>c.value===1?14:c.value).sort((a,b)=>b-a);   // descending
   const suits=h.map(c=>c.suit);
-  const counts={};vals.forEach(v=>counts[v]=(counts[v]||0)+1);
+  const counts={};hv.forEach(v=>counts[v]=(counts[v]||0)+1);
   const groups=Object.entries(counts).map(([v,c])=>[c,+v]).sort((a,b)=>b[0]-a[0]||b[1]-a[1]);
   const flush=suits.every(s=>s===suits[0]);
-  let uniq=[...new Set(vals)];
-  let straight=uniq.length===5&&(uniq[4]-uniq[0]===4);
-  let high=vals[4];
-  if(uniq.length===5 && JSON.stringify(uniq)===JSON.stringify([1,10,11,12,13])){straight=true;high=14;} // broadway beats K-high
-  if(uniq.length===5 && uniq[0]===1 && uniq[1]===2 && uniq[4]===5){straight=true;high=5;}
+  const uniq=[...new Set(hv)];
+  let straight=false,high=hv[0];
+  if(uniq.length===5){
+    if(uniq[0]-uniq[4]===4){straight=true;high=uniq[0];}
+    else if(uniq[0]===14&&uniq[1]===5&&uniq[4]===2){straight=true;high=5;}   // wheel
+  }
   let cat,tiebreak;
   const c0=groups[0][0],c1=(groups[1]||[0])[0];
+  const gv=groups.map(g=>g[1]);
   if(straight&&flush&&high===14){cat=9;tiebreak=[14];}
   else if(straight&&flush){cat=8;tiebreak=[high];}
-  else if(c0===4){cat=7;tiebreak=[groups[0][1],groups[1][1]];}
-  else if(c0===3&&c1===2){cat=6;tiebreak=[groups[0][1],groups[1][1]];}
-  else if(flush){cat=5;tiebreak=vals.slice().reverse();}
+  else if(c0===4){cat=7;tiebreak=gv;}
+  else if(c0===3&&c1===2){cat=6;tiebreak=gv;}
+  else if(flush){cat=5;tiebreak=hv.slice();}
   else if(straight){cat=4;tiebreak=[high];}
-  else if(c0===3){cat=3;tiebreak=[groups[0][1],...groups.slice(1).map(g=>g[1])];}
-  else if(c0===2&&c1===2){cat=2;tiebreak=[groups[0][1],groups[1][1],groups[2][1]];}
-  else if(c0===2){cat=1;tiebreak=[groups[0][1],...groups.slice(1).map(g=>g[1])];}
-  else {cat=0;tiebreak=vals.slice().reverse();}
-  if(tiebreak)tiebreak=tiebreak.map(v=>v===1?14:v);
-  return {cat,tiebreak:tiebreak||[high===13?14:high]};
+  else if(c0===3){cat=3;tiebreak=gv;}
+  else if(c0===2&&c1===2){cat=2;tiebreak=gv;}
+  else if(c0===2){cat=1;tiebreak=gv;}
+  else {cat=0;tiebreak=hv.slice();}
+  return {cat,tiebreak};
 }
 function cmp(a,b){
   if(a.cat!==b.cat)return a.cat-b.cat;
@@ -679,7 +682,7 @@ function pushOnline(st){
       try{await NETPLAY.pushState(rid,st);break;}
       catch(e){console.warn('poker push retry',e);await new Promise(r=>setTimeout(r,800));}
     }
-  }).finally(()=>{pushing--;});
+  }).finally(()=>{pushing--;lastPushDone=Date.now();});
 }
 function guestSend(a){
   if(sending||!roomId||!hs)return;
@@ -729,8 +732,30 @@ function onPoll(room){
     return;
   }
   // the room holds something other than our latest state (stale guest write / lost push): repair it
-  if(pushing===0&&lastPushed&&(st.seq!==lastPushed.seq||pa))pushOnline(lastPushed);
+  // Only when the room is BEHIND our last push, seen on two polls in a row, a while after our last
+  // push settled, and only if the room still holds that stale seq (conditional PATCH) — so a guest
+  // move written in the meantime (seq = our latest) is never overwritten.
+  if(pushing===0&&lastPushed&&typeof st.seq==='number'&&st.seq<lastPushed.seq&&Date.now()-lastPushDone>2500){
+    if(staleSeen===st.seq){
+      staleSeen=-1;const rid=roomId,snap=lastPushed;pushing++;
+      pushQ=pushQ.then(()=>NETPLAY.pushState(rid,snap,{match:{seq:st.seq}}).catch(()=>{})).finally(()=>{pushing--;lastPushDone=Date.now();});
+    }else staleSeen=st.seq;
+  }else staleSeen=-1;
 }
+// Leaving the page (← ARCADE link, closing the tab, reload) while online: tell the opponent.
+function sendLeftBeacon(){
+  if(gameMode!=='online'||!roomId||oppLeft||leftSent===roomId||!hs)return;
+  try{
+    const st=JSON.parse(JSON.stringify(lastPushed||hs));delete st.pendingAct;st.left=myIdx;st.gameOver=true;
+    const SB=window.ARCADE_SB||{url:'https://qveznkwqfjjtjxqxdyls.supabase.co',key:'sb_publishable_Eu8ppaJ-BxQvwGyj1UlNjw_vyywq8ge'};
+    fetch(SB.url+'/rest/v1/rooms?id=eq.'+encodeURIComponent(roomId),{method:'PATCH',keepalive:true,
+      headers:{'apikey':SB.key,'Authorization':'Bearer '+SB.key,'Content-Type':'application/json','Prefer':'return=minimal'},
+      body:JSON.stringify({state:st,updated_at:new Date().toISOString()})}).catch(()=>{});
+    leftSent=roomId;   // send once
+  }catch(e){}
+}
+window.addEventListener('pagehide',sendLeftBeacon);
+window.addEventListener('beforeunload',sendLeftBeacon);
 function startOnline(){
   oppLeft=false;sending=false;lastActId=null;trackedKey=null;
   fxKey=hs&&hs.result?(hs.match+':'+hs.hand):null;

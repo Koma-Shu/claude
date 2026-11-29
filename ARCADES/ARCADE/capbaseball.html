@@ -335,7 +335,7 @@ function onLang(l){
   applyLang(); renderSB(); renderInn(); buildPitcherGrid();
   if(phase==='pitcher') updatePitcherCanvas();
   else if(phase!=='batter_anim') drawField(0,0,0,true);
-  if(phase==='batter_wait') flash(T('swing_hint'),'#888');
+  renderOverlayTexts();
 }
 function helpHTML(l){
   const L=LANG[l], arr=(k)=>(L[k]||[]).map(x=>`<li>${x}</li>`).join('');
@@ -731,8 +731,10 @@ function nearestZone(x,y){
   }
   return bestD<70?best:-1;
 }
-function isBatPhase(){return phase==='batter_anim'||phase==='batter_wait';}
+// Batting input only while a human is the batter (never during a CPU at-bat).
+function isBatPhase(){return (phase==='batter_anim'||phase==='batter_wait')&&isBatHuman();}
 function aimAt(e){
+  if(!isBatPhase()) return;
   const {x,y}=canvasXY(e);
   const z=nearestZone(x,y);
   if(z>=0) batZone=z;
@@ -763,6 +765,7 @@ canvas.addEventListener('touchmove',e=>{
 // Game actions
 // ──────────────────────────────────────────
 function doSwing(){
+  if(!isBatPhase()) return;
   // Before the pitch is released a swing only sets the aim (no accidental strike).
   if(phase!=='batter_anim') return;
   if(swingT>=0||swingT===-2) return; // already swung / took
@@ -771,7 +774,7 @@ function doSwing(){
   // The animation step catches swingT on its next frame
 }
 function doTake(){
-  if(phase!=='batter_anim'&&phase!=='batter_wait') return;
+  if(!isBatPhase()) return;
   if(swingT>=0) return;
   swingT=-2; // deliberate take — let animation finish so batter sees where pitch goes
   if(phase==='batter_wait'){
@@ -892,7 +895,7 @@ function resolve(fx,fy){
   document.getElementById('batter-ui').style.display='none';
   const res=evaluate(pitchZone,swingZone,swingT);
 
-  let msg='',color='#eee',delay=1100;
+  let msg=[],color='#eee',delay=1100;
   let hit=false;
   // Perspective: in 1P, a hit helps whoever's batting. Out cues flip with it.
   const SE=(typeof SND!=='undefined')?SND.sfx:null;
@@ -900,24 +903,24 @@ function resolve(fx,fy){
   const humanBatting=!twoP&&half===0;
   const humanPitching=!twoP&&half===1;
   if(res.type==='ball'){
-    balls++; msg=T('rBall'); color='#88aaff';
+    balls++; msg=['rBall']; color='#88aaff';
     if(SE) SE.click();
-    if(balls>=4){walkRunners();balls=0;strikes=0;msg=T('rWalk');color='#00d4aa';delay=1400;
+    if(balls>=4){walkRunners();balls=0;strikes=0;msg=['rWalk'];color='#00d4aa';delay=1400;
       if(SE){ if(humanBatting)SE.pointWin(); else if(humanPitching)SE.pointLose(); }}
   } else if(res.type==='called_strike'||res.type==='miss'){
-    strikes++; msg=res.type==='miss'?T('rMiss'):T('rStr'); color='#ff4444';
+    strikes++; msg=[res.type==='miss'?'rMiss':'rStr']; color='#ff4444';
     if(SE) SE.strike();
-    if(strikes>=3){outs++;balls=0;strikes=0;msg+='\n'+T('rOut');delay=1500;
+    if(strikes>=3){outs++;balls=0;strikes=0;msg.push('rOut');delay=1500;
       if(SE){ if(humanPitching)SE.pointWin(); else if(humanBatting)SE.pointLose(); }}
   } else if(res.type==='foul'){
-    if(strikes<2) strikes++; msg=T('rFoul'); color='#ffaa00';
+    if(strikes<2) strikes++; msg=['rFoul']; color='#ffaa00';
     if(SE) SE.flip();
   } else {
     hit=true;
-    if(res.type==='HR'){advanceRunners(4);msg=T('rHR');color='#ffd700';}
-    else if(res.type==='3B'){advanceRunners(3);msg=T('r3b');color='#ff9933';}
-    else if(res.type==='2B'){advanceRunners(2);msg=T('r2b');color='#00d4aa';}
-    else {advanceRunners(1);msg=T('r1b');color='#88ff88';}
+    if(res.type==='HR'){advanceRunners(4);msg=['rHR'];color='#ffd700';}
+    else if(res.type==='3B'){advanceRunners(3);msg=['r3b'];color='#ff9933';}
+    else if(res.type==='2B'){advanceRunners(2);msg=['r2b'];color='#00d4aa';}
+    else {advanceRunners(1);msg=['r1b'];color='#88ff88';}
     balls=0;strikes=0;
     // Opponent connecting off you → negative; you (or 2P batter) connecting → crack/fanfare
     if(SE){ if(humanPitching) SE.pointLose();
@@ -926,10 +929,10 @@ function resolve(fx,fy){
   }
 
   const walkOff=isWalkOff();
-  if(walkOff){msg+='\n'+T('walkoff');delay=Math.max(delay,1600);}
+  if(walkOff){msg.push('walkoff');delay=Math.max(delay,1600);}
   drawField(fx,fy,22,true);
   flashPitchLanding();
-  flash(msg,color);
+  flash(()=>msg.map(k=>T(k)).join('\n'),color);
   renderHUD(); renderSB();
 
   setTimeout(()=>{
@@ -964,11 +967,10 @@ function startHalf(){
   outs=0;balls=0;strikes=0;runners=[false,false,false];innScore=0;
   if(typeof SND!=='undefined'&&!SND.isMuted()&&inning===1&&half===0) SND.startBGM('baseball');
   renderHUD(); renderInn(); renderSB(); drawField(0,0,0,true);
-  const t=half===0?T('intro_top',inning):T('intro_bot',inning);
-  let sub;
-  if(MODE==='2p') sub=T('isub_2p',half===0?1:2);
-  else sub=half===0?T('isub_top_1p'):T('isub_bot_1p');
-  showMsg(t,sub,T('ok'),()=>nextAtBat());
+  const inn=inning, h=half;
+  const t=()=>h===0?T('intro_top',inn):T('intro_bot',inn);
+  const sub=()=>MODE==='2p'?T('isub_2p',h===0?1:2):(h===0?T('isub_top_1p'):T('isub_bot_1p'));
+  showMsg(t,sub,()=>T('ok'),()=>nextAtBat());
 }
 function nextAtBat(){
   selZone=-1; selPT='straight'; batZone=-1; swingZone=-1; swingT=-1; capT=0;
@@ -977,7 +979,7 @@ function nextAtBat(){
   if(isPitchHuman()){
     if(MODE==='2p'){
       const pw=half===0?2:1;
-      showPass(T('pass_pitch',pw),()=>setPitcherPhase());
+      showPass(()=>T('pass_pitch',pw),()=>setPitcherPhase());
     } else setPitcherPhase();
   } else {
     // CPU pitches: no pitcher controls for the human (prevents a double pitch)
@@ -1017,7 +1019,7 @@ function executePitch(){
   if(isBatHuman()){
     if(MODE==='2p'){
       const bw=half===0?1:2;
-      showPass(T('pass_bat',bw),()=>startBatter());
+      showPass(()=>T('pass_bat',bw),()=>startBatter());
     } else startBatter();
   } else {
     // CPU bats
@@ -1031,7 +1033,7 @@ function executePitch(){
 function startBatter(){
   phase='batter_wait'; swingZone=-1; swingT=-1; capT=0; cpuSwingAt=-1;
   document.getElementById('batter-ui').style.display='flex';
-  flash(T('swing_hint'),'#888');
+  flash(()=>T('swing_hint'),'#888');
   drawField(0,0,0,true);
   setTimeout(()=>{
     if(phase!=='batter_wait') return;
@@ -1063,7 +1065,7 @@ function endHalf(){
   }
   half=1-half;
   renderSB(); renderInn();
-  showMsg(T('threeOuts'),'',T('ok'),()=>startHalf());
+  showMsg(()=>T('threeOuts'),'',()=>T('ok'),()=>startHalf());
 }
 function endGame(){
   phase='over';
@@ -1085,11 +1087,10 @@ function endGame(){
     else if(tb>ta) SND.sfx.lose();
     else SND.sfx.point();
   }
-  const sc=MODE==='2p'?T('sc_2p',ta,tb):T('sc_1p',ta,tb);
-  let res;
-  if(MODE==='2p') res=ta>tb?T('p1_win'):tb>ta?T('p2_win'):T('draw');
-  else res=ta>tb?T('you_win'):tb>ta?T('cpu_win'):T('draw');
-  showMsg(T('over'),res+'\n'+sc,T('again'),()=>{
+  const m=MODE;
+  const sc=()=>m==='2p'?T('sc_2p',ta,tb):T('sc_1p',ta,tb);
+  const res=()=>m==='2p'?(ta>tb?T('p1_win'):tb>ta?T('p2_win'):T('draw')):(ta>tb?T('you_win'):tb>ta?T('cpu_win'):T('draw'));
+  showMsg(()=>T('over'),()=>res()+'\n'+sc(),()=>T('again'),()=>{
     phase='idle';
     document.getElementById('screen-game').style.display='none';
     document.getElementById('screen-setup').style.display='flex';
@@ -1204,7 +1205,8 @@ function updatePitcherCanvas(){
     // Show apparent break trajectory hint
     const pt=PITCHES[selPT];
     const actual=zonePos(selZone);
-    const apparent={x:actual.x+pt.aC*ZW,y:actual.y+pt.aR*ZH};
+    const bk=D().brk*.5; // same formula as startPitchAnim
+    const apparent={x:actual.x+pt.aC*ZW*bk,y:actual.y+pt.aR*ZH*bk};
     if(pt.bR>0.3||Math.abs(pt.bC)>0.3){
       ctx.save();
       ctx.setLineDash([4,4]);
@@ -1258,28 +1260,42 @@ function renderSB(){
   });
   sb.innerHTML=h;
 }
+// Texts may be given as functions so they can be re-rendered on a language change.
+function txt(v){return typeof v==='function'?v():(v||'');}
+let _flashMsg='';
 function flash(msg,color){
   const el=document.getElementById('rflash');
-  el.textContent=msg; el.style.color=color||'#eee';
+  _flashMsg=msg; el.textContent=txt(msg); el.style.color=color||'#eee';
 }
 
 // ──────────────────────────────────────────
 // Overlays
 // ──────────────────────────────────────────
+let _msgTexts=null, _passSub='';
+function renderOverlayTexts(){
+  if(_msgTexts){
+    document.getElementById('ov-title').textContent=txt(_msgTexts[0]);
+    document.getElementById('ov-sub').textContent=txt(_msgTexts[1]);
+    document.getElementById('ov-btn').textContent=txt(_msgTexts[2]);
+  }
+  document.getElementById('pass-t').textContent=T('pass_t');
+  document.getElementById('pass-s').textContent=txt(_passSub);
+  document.getElementById('pass-btn').textContent=T('ok2');
+  document.getElementById('rflash').textContent=txt(_flashMsg);
+}
 function showMsg(title,sub,btn,cb){
   const ov=document.getElementById('msg-ov');
-  document.getElementById('ov-title').textContent=title;
-  document.getElementById('ov-sub').textContent=sub||'';
+  _msgTexts=[title,sub,btn];
+  renderOverlayTexts();
   const b=document.getElementById('ov-btn');
-  b.textContent=btn; ov.classList.remove('hidden');
+  ov.classList.remove('hidden');
   b.onclick=()=>{ov.classList.add('hidden');if(cb)cb();};
 }
 function showPass(sub,cb){
   const ps=document.getElementById('pass-ov');
-  document.getElementById('pass-t').textContent=T('pass_t');
-  document.getElementById('pass-s').textContent=sub;
+  _passSub=sub; renderOverlayTexts();
   const pb=document.getElementById('pass-btn');
-  pb.textContent=T('ok2'); ps.classList.remove('hidden');
+  ps.classList.remove('hidden');
   pb.onclick=()=>{ps.classList.add('hidden');if(cb)cb();};
 }
 

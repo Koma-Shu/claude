@@ -88,10 +88,11 @@ const L={
   tapToDraw:{ja:'カードをタップして引く',en:'Tap a card to draw'},
   hand:{ja:'あなたの手札',en:'Your hand'},handOf:{ja:'の手札',en:'\'s hand'},
   outWait:{ja:'あがり！残りの決着を待っています…',en:'You\'re out! Waiting for the others…'},
-  easy:{ja:'弱',en:'Easy'},normal:{ja:'普通',en:'Normal'},hard:{ja:'強',en:'Hard'},diff:{ja:'難易度',en:'Difficulty'},cards:{ja:'枚',en:' cards'},
+  easy:{ja:'弱',en:'Easy'},normal:{ja:'普通',en:'Normal'},hard:{ja:'強',en:'Hard'},diff:{ja:'難易度',en:'Difficulty'},cards:{ja:'枚',en:' cards'},card1:{ja:'枚',en:' card'},nextLbl:{ja:'次回',en:'next'},handoffWait:{ja:'端末を渡してください',en:'Pass the device'},
 };
 let lang=(window.GAMEKIT?GAMEKIT.lang():(localStorage.getItem('lang')||'ja'));
 const t=k=>(L[k]&&L[k][lang])||k;
+const cardsTxt=n=>n+t(n===1?'card1':'cards');
 const C=window.CARDS,$=id=>document.getElementById(id);
 // Saved preferences (used when the next game is dealt). The variables below are the CURRENT game's.
 const prefJoker=()=>localStorage.getItem('oldmaid_joker')!=='0';   // default: classic Joker mode
@@ -104,10 +105,12 @@ let np=prefNp();
 let gameMode='solo',myIdx=0,onlineRole=null,roomId=null,onlineSeq=-1,sbar=null,round=0;
 let hands,turn,safeOrder,gameOver,phase,victim,lastAct=null;
 let trackSent=false;
+// Local 2P: while the device is being handed over, nothing private may be rendered.
+let handoffPending=false,handoffWho=-1;
 // Every new deal bumps gen; timers/callbacks from an older deal are ignored.
 let gen=0;
 function later(fn,ms){const g=gen;return setTimeout(()=>{if(g===gen)fn();},ms);}
-function closeHandoffs(){document.querySelectorAll('.np-ov:not(#np-lobby)').forEach(o=>o.remove());}
+function closeHandoffs(){handoffPending=false;handoffWho=-1;document.querySelectorAll('.np-ov:not(#np-lobby)').forEach(o=>o.remove());}
 // Solo: once you are out the result is decided, so let the CPUs finish quickly.
 const spd=()=>(gameMode==='solo'&&safeOrder&&safeOrder.includes(myIdx))?0.3:1;
 
@@ -162,11 +165,18 @@ function render(){
     const d=document.createElement('div');
     let cls='cpu';if(turn===p&&!gameOver)cls+=' act';if(victim===p)cls+=' victim';if(safeOrder.includes(p))cls+=' safe';
     d.className=cls;d.dataset.p=p;
-    let st=safeOrder.includes(p)&&!(gameOver&&safeOrder[safeOrder.length-1]===p)?'✅'+t('safe'):`${(hands[p]||[]).length}${t('cards')}`;
+    let st=safeOrder.includes(p)&&!(gameOver&&safeOrder[safeOrder.length-1]===p)?'✅'+t('safe'):cardsTxt((hands[p]||[]).length);
     d.innerHTML=`<div class="n">${playerLabel(p)}</div><div>${st}</div>`;
     cE.appendChild(d);
   }
   const dz=$('drawzone');dz.innerHTML='';
+  if(handoffPending){
+    const lbl=document.createElement('div');lbl.className='draw-lbl';
+    lbl.textContent='📱 '+playerLabel(handoffWho)+t('turnOf')+' — '+t('handoffWait');dz.appendChild(lbl);
+    $('turn').textContent=playerLabel(handoffWho)+t('turnOf');
+    $('lastact').textContent='';$('handlbl').textContent='';$('myhand').innerHTML='';
+    renderResult();return;
+  }
   const isMyTurn=turn===myIdx&&!gameOver;
   if(phase==='pick'&&isMyTurn&&victim>=0){
     const lbl=document.createElement('div');lbl.className='draw-lbl';
@@ -183,7 +193,7 @@ function render(){
     lbl.textContent=`${playerLabel(turn)} → ${playerLabel(victim)}${t('drawing')}`;
     dz.appendChild(lbl);
     const dc=document.createElement('div');dc.className='draw-cards';
-    (hands[victim]||[]).forEach(c=>dc.appendChild(C.cardEl(c,victim===myIdx)));
+    (hands[victim]||[]).forEach(c=>dc.appendChild(C.cardEl(c,victim===myIdx&&!(gameMode==='local2p'&&isHuman(turn)))));
     dz.appendChild(dc);
   }
   let turnTxt;
@@ -197,7 +207,7 @@ function render(){
   $('lastact').textContent=lastAct&&lastAct.d!=null?`${playerLabel(lastAct.d)}${t('drewFrom')}${playerLabel(lastAct.f)}${lastAct.pair?'  '+t('pairShort'):''}`:'';
   const mine=hands[myIdx]||[];
   $('handlbl').textContent=(gameMode==='local2p'?playerLabel(myIdx)+t('handOf'):t('hand'))+
-    (safeOrder.includes(myIdx)&&!(gameOver&&safeOrder[safeOrder.length-1]===myIdx)?' — ✅'+t('safe'):` (${mine.length}${t('cards')})`);
+    (safeOrder.includes(myIdx)&&!(gameOver&&safeOrder[safeOrder.length-1]===myIdx)?' — ✅'+t('safe'):` (${cardsTxt(mine.length)})`);
   const mh=$('myhand');mh.innerHTML='';
   mine.forEach(c=>mh.appendChild(C.cardEl(c,true)));
   renderResult();
@@ -222,17 +232,28 @@ function startTurn(){
   victim=nextActive(turn);
   if(victim===turn){checkSafe();return;}
   if(isHuman(turn)&&turn===myIdx){phase='pick';render();return;}
-  phase='cpudraw';render();
+  phase='cpudraw';
+  if(isHuman(turn)&&gameMode==='local2p'){showHandoffFor(turn);return;}
+  render();
   if(isHuman(turn)){
     // Other human's turn
-    if(gameMode==='local2p'){
-      const g=gen,who=turn;
-      NETPLAY.showHandoff(playerLabel(who),lang,()=>{if(g!==gen||turn!==who||gameOver)return;myIdx=who;phase='pick';render();});
-    }
     // online: wait for their push
   }else if(gameMode!=='online'||onlineRole==='host'){
     later(cpuDraw,900*spd()); // CPUs are run by the host online
   }
+}
+// Local 2P: hide everything private, then hand the device to `who`.
+function showHandoffFor(who){
+  closeHandoffs();
+  handoffPending=true;handoffWho=who;render();
+  const g=gen;
+  NETPLAY.showHandoff(playerLabel(who),lang,()=>{
+    if(g!==gen||turn!==who||gameOver||handoffWho!==who)return;
+    handoffPending=false;handoffWho=-1;
+    // Reshuffle the victim's hand so any order glimpsed earlier is useless.
+    if(hands[victim])C.shuffle(hands[victim]);
+    myIdx=who;phase='pick';render();
+  });
 }
 function playerDraw(i){
   if(phase!=='pick'||turn!==myIdx||gameOver)return;
@@ -339,8 +360,14 @@ function pushOnline(extra){
 function onPoll(room){
   const s=room.state;if(!s||gameMode!=='online')return;
   if(s.left!=null&&s.left!==myIdx){opponentLeft();return;}
-  if(!(s.seq>onlineSeq))return;
-  const newRound=(s.round||0)!==round;
+  const sr=s.round||0;
+  if(sr<round){
+    // A push from an older round overwrote our new deal (host): push the current state again.
+    if(onlineRole==='host'&&!s.left)pushOnline();
+    return;
+  }
+  if(!(sr>round||s.seq>onlineSeq))return;
+  const newRound=sr!==round;
   gen++;closeHandoffs();
   onlineSeq=s.seq;
   applyState(s);
@@ -386,7 +413,7 @@ function hostRematch(){
 }
 
 // ── Settings / mode UI ─────────────────────────────────────────────────────
-let l2btn,onbtn,modeBtn,picker,diffBtns=[],ruleLbl,plLbl,diffLbl;
+let l2btn,onbtn,modeBtn,picker,diffBtns=[],ruleLbl,plLbl,diffLbl,ruleNext,npNext;
 const DIFFS=[['easy','easy'],['medium','normal'],['hard','hard']]; // [value, label key]
 function onlineSettingNote(){
   if(gameMode!=='online')return false;
@@ -402,14 +429,16 @@ function initUI(){
     localStorage.setItem('oldmaid_joker',prefJoker()?'0':'1');SND.sfx.click&&SND.sfx.click();
     if(!onlineSettingNote())setup();else relabel();
   };
-  r1.append(ruleLbl,modeBtn);
+  ruleNext=document.createElement('span');ruleNext.className='set-lbl';ruleNext.id='rulenext';
+  r1.append(ruleLbl,modeBtn,ruleNext);
   const r2=document.createElement('div');r2.className='set-row';
   plLbl=document.createElement('span');plLbl.className='set-lbl';
   picker=NETPLAY.playerCountPicker({min:2,max:6,current:prefNp(),lang,onChange:n=>{
     localStorage.setItem('oldmaid_np',n);
-    if(!onlineSettingNote())setup();
+    if(!onlineSettingNote())setup();else updateBtns();
   }});
-  r2.append(plLbl,picker);
+  npNext=document.createElement('span');npNext.className='set-lbl';npNext.id='npnext';
+  r2.append(plLbl,picker,npNext);
   const r3=document.createElement('div');r3.className='set-row';
   diffLbl=document.createElement('span');diffLbl.className='set-lbl';r3.appendChild(diffLbl);
   diffBtns=DIFFS.map(([d])=>{
@@ -445,12 +474,21 @@ function updateBtns(){
   onbtn.style.opacity=gameMode==='online'?'1':'.55';
   onbtn.disabled=gameMode==='online';
   ruleLbl.textContent=t('rule')+':';plLbl.textContent=t('players')+':';diffLbl.textContent=t('diff')+':';
-  modeBtn.textContent=prefJoker()?t('modeJoker'):t('modeOdd');
+  const onl=gameMode==='online',guest=onl&&onlineRole==='guest';
+  // Online: show the rule/player count actually in play; the host's pending choice is shown as "next".
+  const curJ=onl?jokerMode:prefJoker();
+  modeBtn.textContent=curJ?t('modeJoker'):t('modeOdd');
+  modeBtn.disabled=guest;modeBtn.style.opacity=guest?'.6':'';
+  if(picker){picker.style.pointerEvents=guest?'none':'';picker.style.opacity=guest?'.6':'';}
+  const hostNext=onl&&onlineRole==='host';
+  ruleNext.textContent=hostNext&&prefJoker()!==jokerMode?'→ '+t('nextLbl')+': '+(prefJoker()?t('modeJoker'):t('modeOdd')):'';
+  npNext.textContent=hostNext&&prefNp()!==np?'→ '+t('nextLbl')+': '+prefNp()+'P':'';
   diffBtns.forEach((b,i)=>{b.textContent=t(DIFFS[i][1]);b.classList.toggle('on',DIFFS[i][0]===difficulty);});
   if(picker){const want=gameMode==='online'?np:prefNp();
     picker.querySelectorAll('.np-pcount').forEach(x=>x.classList.toggle('sel',x.textContent===want+'P'));}
   const nb=$('newbtn'),lb=$('leavebtn');
   if(gameMode==='online'&&onlineRole==='guest'){nb.textContent=t('waitHost');nb.disabled=true;nb.style.display=gameOver?'':'none';}
+  else if(gameMode==='online'){nb.disabled=false;nb.style.display=gameOver?'':'none';nb.textContent=t('rematch');}
   else{nb.disabled=false;nb.style.display='';nb.textContent=gameOver?t('rematch'):t('newgame');}
   lb.textContent=t('leave');lb.style.display=gameMode==='online'?'':'none';
 }
@@ -465,14 +503,17 @@ function relabel(){
 
 $('newbtn').onclick=()=>{
   SND.startBGM&&SND.startBGM('game');
-  if(gameMode==='online'){if(onlineRole==='host')hostRematch();return;}
+  if(gameMode==='online'){if(onlineRole==='host'&&gameOver)hostRematch();return;}
   setup();
 };
 $('leavebtn').onclick=()=>{if(gameMode==='online')leaveOnline();};
 
 initUI();setup();
 if(window.GAMEKIT){
-  GAMEKIT.langButton(l=>{lang=l;relabel();});
+  GAMEKIT.langButton(l=>{lang=l;relabel();
+    // Re-open an open handoff overlay so its text follows the new language.
+    if(handoffPending&&handoffWho>=0&&gameMode==='local2p')showHandoffFor(handoffWho);
+  });
   GAMEKIT.help({
     ja:'<h3>遊び方</h3><ol><li>カードを全員に配り、同じ数字の2枚組（ペア）は最初に捨てます。</li>'+
       '<li>自分の番になったら、次の人の手札（裏向き）から1枚タップして引きます。</li>'+

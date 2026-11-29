@@ -416,7 +416,9 @@ function cpuPickMove(b,hands,cl){
   const scored=[];
   for(const m of moves){
     const {nb,nh}=applyMove(b,hands,{...m,cl});
-    if(getAllMoves(nb,nh,opp).length===0&&inCheck(nb,opp)) return m;
+    // Only checking moves can mate, so test inCheck first (cheap) and only then
+    // generate the opponent's replies.
+    if(inCheck(nb,opp)&&getAllMoves(nb,nh,opp).length===0) return m;
     scored.push([sgn*evalPosition(nb,nh),m,nb,nh]);
   }
   // Search the most promising moves first and stop after a time budget
@@ -1038,14 +1040,27 @@ async function pollRoom(){
     } else if(!gameOver&&turn!==myColor){
       refreshStatus();   // keeps the "opponent not responding" hint fresh
     }
-    if(room.status==='closed') onRoomClosed();
+    if(room.status==='closed') onRoomClosed(st);
   }catch(e){console.warn('poll',e);}
 }
 // The opponent left (room closed or deleted): stop polling, no rematch possible.
-function onRoomClosed(){
+// st: the room's last state if the caller has it; otherwise it is fetched once so a
+// forfeit written by the leaver (st.left / st.winner) is never lost, e.g. when our own
+// push raced the close and came back empty.
+async function onRoomClosed(st){
   if(!roomId||roomClosed) return;
   roomClosed=true; roomStatus='closed';
   if(pollTid){clearInterval(pollTid);pollTid=null;}
+  const rid=roomId;
+  if(st===undefined&&!(gameOver&&winnerC)){
+    try{ const rows=await sb(`/rest/v1/rooms?id=eq.${rid}&select=state`); st=rows&&rows[0]?rows[0].state:null; }
+    catch(e){ st=null; }
+    if(rid!==roomId) return;
+  }
+  if(st&&!(gameOver&&winnerC)&&(st.round||0)===round&&st.reason==='left'&&
+     st.winner===myColor&&st.left===3-myColor){
+    gameOver=false; finishGame(myColor,'left',3-myColor);
+  }
   if(!gameOver){ gameOver=true; winnerC=0; selected=null; selectedDrop=null; legalMoves=null; closePromo(); }
   setOnlineMsg('oppLeft','',true);
   GAMEKIT.toast(T('oppLeft'));

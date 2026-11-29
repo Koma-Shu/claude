@@ -70,6 +70,7 @@ let myIdx=0; // 0=p1, 1=p2
 let onlineRole=null,roomId=null,onlineSeq=-1,sbar=null;
 let round=0;          // online game number (host bumps it for a rematch)
 let oppLeft=false;
+let serverSeq=-1; // highest seq seen on the server (polls) or written by us
 
 const STR={
   title:{ja:'マンカラ',en:'Mancala'},
@@ -445,7 +446,8 @@ function localizeHandoff(){
 // so the receiver can replay the sowing animation instead of jumping.
 function getState(mv){
   const from=onlineSeq;
-  return{seeds:[...seeds],turn,gameOver,winner,round,mv:mv||null,from,seq:++onlineSeq};
+  ++onlineSeq;if(onlineSeq>serverSeq)serverSeq=onlineSeq;
+  return{seeds:[...seeds],turn,gameOver,winner,round,mv:mv||null,from,seq:onlineSeq};
 }
 
 async function pushOnline(mv,extra){
@@ -471,16 +473,21 @@ function applyState(st){
 function onPoll(room){
   if(gameMode!=='online'||!roomId)return;
   const st=room.state;
-  if(!st||!(st.seq>onlineSeq))return;
-  if(animating)return; // finish the current animation; the next poll picks this up
-  if(st.left!=null&&st.left!==myIdx){
-    onlineSeq=st.seq;oppLeft=true;
+  if(!st)return;
+  if(typeof st.seq==='number'&&st.seq>serverSeq)serverSeq=st.seq;
+  // A leave notice wins over everything else, whatever its seq (the leaver may not
+  // have seen our latest move yet) and even mid-animation.
+  if(st.left!=null&&st.left!==myIdx&&!oppLeft){
+    if(typeof st.seq==='number')onlineSeq=Math.max(onlineSeq,st.seq);
+    oppLeft=true;
     NETPLAY.stopPoll();
     GAMEKIT.toast(t('oppLeft'),3500);
     NETPLAY.deleteRoom(roomId);
     updateSbar();refreshBar();
     return;
   }
+  if(!(st.seq>onlineSeq))return;
+  if(animating)return; // finish the current animation; the next poll picks this up
   if((st.round||0)!==round){ // host started a rematch
     // If the host ended the game and rematched before we polled the final state,
     // settle the previous game first (result screen data, score, TRACK).
@@ -878,16 +885,32 @@ function onlineRematch(){
   SND.startBGM?.('mahjong');
 }
 
+// Mark the room as left WITHOUT overwriting the server's board with our (possibly
+// stale) copy: read the current state, add `left`, bump seq past anything seen, and
+// write conditionally on the seq we read so a concurrent move is not clobbered.
+async function sendLeave(id,who,knownSeq){
+  for(let i=0;i<4;i++){
+    let cur=null;
+    try{const r=await NETPLAY.getRoom(id);if(!r)return;cur=r.state;}catch(e){}
+    if(!cur||typeof cur!=='object'||typeof cur.seq!=='number'){
+      try{await NETPLAY.pushState(id,{left:who,seq:knownSeq+1,gameOver:true});}catch(e){}
+      return;
+    }
+    if(cur.left!=null)return; // already marked (e.g. both left)
+    const st=Object.assign({},cur,{left:who,seq:Math.max(cur.seq,knownSeq)+1,mv:null});
+    try{if(await NETPLAY.pushState(id,st,{match:{seq:cur.seq}}))return;}catch(e){}
+  }
+}
+
 function leaveOnline(){
   const id=roomId,wasLeft=oppLeft;
   NETPLAY.stopPoll();
   if(id&&!wasLeft){
-    // Tell the opponent; whoever is left behind deletes the room
-    const st=Object.assign(getState(null),{left:myIdx});
-    NETPLAY.pushState(id,st).catch(()=>{});
+    // Tell the opponent; whoever is left behind deletes the room.
+    sendLeave(id,myIdx,Math.max(onlineSeq,serverSeq));
   }else if(id){NETPLAY.deleteRoom(id);}
   if(sbar){sbar.remove();sbar=null;}
-  gameMode='solo';myIdx=0;onlineRole=null;roomId=null;onlineSeq=-1;round=0;oppLeft=false;
+  gameMode='solo';myIdx=0;onlineRole=null;roomId=null;onlineSeq=-1;serverSeq=-1;round=0;oppLeft=false;
   scores={p1:0,p2:0};
   initBoard();SND.startBGM?.('mahjong');
 }
@@ -899,6 +922,7 @@ function startOnline(id,role,room){
   round=(st&&st.round)||0;
   initBoard();
   onlineSeq=st&&typeof st.seq==='number'?st.seq:0;
+  serverSeq=onlineSeq;
   if(st&&st.seeds)applyState(st);
   if(sbar)sbar.remove();
   sbar=NETPLAY.statusBar(lang);
