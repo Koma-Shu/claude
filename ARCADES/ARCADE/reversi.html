@@ -49,6 +49,9 @@
     #btn-join:disabled, #btn-create:disabled { opacity:.5; cursor:wait; }
     #online-msg { font-size:0.7rem; color:#777; text-align:center; }
     #online-msg.err { color:#ff6644; }
+    /* "opponent not responding" notice: fixed so the board does not move; never blocks input */
+    #stale-msg { display:none; position:fixed; left:50%; bottom:16px; transform:translateX(-50%); max-width:calc(100% - 32px); box-sizing:border-box; padding:8px 14px; border-radius:6px; border:1px solid #884422; background:#1a0a00; color:#ff9966; font-family:'Courier New',monospace; font-size:0.75rem; text-align:center; z-index:50; pointer-events:none; }
+    #stale-msg.show { display:block; }
     canvas { display:block; cursor:pointer; margin-bottom:8px; border:1px solid #1a3a20; touch-action:manipulation; }
     canvas.locked { cursor:default; }
     #action-row { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:8px; }
@@ -121,6 +124,7 @@
   <button id="btn-resign">投了</button>
 </div>
 <div id="rating-slot"></div>
+<div id="stale-msg" role="status"></div>
 <a href="arcade.html" class="back">← ARCADE</a>
 
 <script>
@@ -147,7 +151,7 @@ const LANG = {
       cpuPass:'CPU はパス → もう一度あなたの番',youPassCpu:'打てる場所がないのでパス → CPU が続けます',
       resignedBy:'{p}が投了',timeoutBy:'{p}の時間切れ',
       again:'もう一度',rematch:'再戦',rematchStart:'再戦開始！あなたは{c}です',
-      roomClosed:'ルームが閉じられました',oppLeft:'相手が退出しました',syncErr:'通信エラー — 再同期しました',
+      roomClosed:'ルームが閉じられました',oppLeft:'相手が退出しました',stale:'相手の応答がありません（切断した可能性があります）',syncErr:'通信エラー — 再同期しました',
       connecting:'接続中...',youAre:'あなたは{c}'},
   en:{yourTurn:'Your turn (Black)',cpuThink:'CPU thinking...',blackTurn:'⬛ Black\'s turn',whiteTurn:'⬜ White\'s turn',
       end:'Game over',win:'You win! 🎉',cpuWin:'CPU wins',
@@ -170,7 +174,7 @@ const LANG = {
       cpuPass:'CPU passes — your turn again',youPassCpu:'No legal move — you pass, CPU continues',
       resignedBy:'{p} resigned',timeoutBy:'{p} ran out of time',
       again:'New game',rematch:'Rematch',rematchStart:'Rematch! You play {c}',
-      roomClosed:'The room was closed',oppLeft:'Your opponent left',syncErr:'Network error — resynced',
+      roomClosed:'The room was closed',oppLeft:'Your opponent left',stale:'No response from your opponent (they may have disconnected)',syncErr:'Network error — resynced',
       connecting:'Connecting...',youAre:'You play {c}'}
 };
 let lang = GAMEKIT.lang();
@@ -191,6 +195,7 @@ function applyLang(){
   document.querySelectorAll('#time-sel option').forEach(o=>o.textContent=o.dataset[lang]||o.textContent);
   if (onlineMsgFn) document.getElementById('online-msg').textContent=onlineMsgFn();
   if (statusFn) document.getElementById('status').textContent=statusFn();
+  document.getElementById('stale-msg').textContent=T('stale');
   updateLabels(); updateButtons();
 }
 GAMEKIT.langButton(l=>{ lang=l; applyLang(); });
@@ -660,24 +665,53 @@ function leaveRoom() {
     sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'DELETE',headers:{Prefer:'return=minimal'}}).catch(()=>{});
   }
   roomId=null; myRole=null; waitingGuest=false; busyNet=false; lastMoves=-1; round=1; hostColor=1;
+  lastUpd=null; setStale(false);
 }
-// Leaving the page while in a room: tell the opponent. An unconditional status:'closed' write
-// (not part of the moves/round compare-and-swap, so it can't be rejected or skipped by the
-// receiver's "not newer" check). keepalive lets it outlive the navigation. Sent once per room.
-// Also used when switching to CPU / local mode from inside a room.
+// Opponent's browser crashed / lost network (no leave marker ever arrives): if the room has not
+// changed for STALE_MS while we wait for the opponent's move, show a non-blocking notice.
+// It clears as soon as the room changes; resign stays available.
+let STALE_MS = 45000, lastUpd = null, lastUpdAt = 0;
+function setStale(on) {
+  const el = document.getElementById('stale-msg');
+  if (on) el.textContent = T('stale');
+  el.classList.toggle('show', !!on);
+}
+function checkStale(updatedAt) {
+  if (updatedAt !== lastUpd) { lastUpd = updatedAt; lastUpdAt = Date.now(); }
+  setStale(mode==='online' && roomId && !waitingGuest && !gameOver && turn !== myColor
+           && Date.now() - lastUpdAt > STALE_MS);
+}
+// Leaving the page while in a room: delete the room row. The opponent's poll treats a missing
+// row in a started room as "opponent left" (same notice as status 'closed'), and nothing is left
+// behind even if the opponent already crashed / left without cleaning up. Sent once per room.
+// Also used when switching to CPU / local mode.
 let leaveSent = null;
-function notifyLeave() {
+async function closeRoomRemote(rid) {
+  return sb(`/rest/v1/rooms?id=eq.${rid}`,{method:'DELETE',headers:{Prefer:'return=minimal'}});
+}
+function notifyLeave(e) {
   if (mode!=='online' || !roomId || leaveSent===roomId) return;
   leaveSent = roomId;
-  const rid = roomId, waiting = myRole==='host' && waitingGuest;
+  const rid = roomId;
   stopPoll();
-  try {
-    fetch(SUPABASE_URL+`/rest/v1/rooms?id=eq.${rid}`, {
-      method: waiting ? 'DELETE' : 'PATCH', keepalive: true,
-      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Content-Type':'application/json','Prefer':'return=minimal'},
-      body: waiting ? undefined : JSON.stringify({status:'closed',updated_at:new Date().toISOString()})
-    }).catch(()=>{});
-  } catch(e) {}
+  if (e && e.type==='pagehide') {
+    // Page is going away (tab closed / browser Back): fire-and-forget keepalive delete.
+    try {
+      fetch(SUPABASE_URL+`/rest/v1/rooms?id=eq.${rid}`, { method:'DELETE', keepalive: true,
+        headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Prefer':'return=minimal'}
+      }).catch(()=>{});
+    } catch(err) {}
+    return;
+  }
+  // Page still alive ('← ARCADE' or a mode switch): do the write normally so we can read the
+  // result. For '← ARCADE', hold the navigation until it is done (at most 2 s).
+  const p = closeRoomRemote(rid).catch(()=>{});
+  if (e && e.type==='arcade:leave' && e.detail && e.detail.href) {
+    e.preventDefault();
+    const href = e.detail.href; let went = false;
+    const go = () => { if (!went) { went = true; location.href = href; } };
+    p.then(go); setTimeout(go, 2000);
+  }
 }
 window.addEventListener('arcade:leave', notifyLeave);
 window.addEventListener('pagehide', notifyLeave);
@@ -686,6 +720,7 @@ window.addEventListener('pagehide', notifyLeave);
 function opponentGone(msgKey) {
   const rid = roomId;
   stopPoll(); roomId=null; myRole=null; waitingGuest=false; busyNet=false; gameOver=true; validMoves=[];
+  setStale(false);
   if (cpuTid) { clearTimeout(cpuTid); cpuTid=null; }
   if (msgKey==='oppLeft' && rid) sb(`/rest/v1/rooms?id=eq.${rid}`,{method:'DELETE',headers:{Prefer:'return=minimal'}}).catch(()=>{});
   resetOnlinePanel();
@@ -824,8 +859,8 @@ async function pollRoom() {
       applyRoomState(st, true);
       return;
     }
-    if (busyNet) return;
-    applyRoomState(st, false);
+    if (!busyNet) applyRoomState(st, false);
+    checkStale(room.updated_at);
   } catch(e) { console.warn('poll', e); }
 }
 
@@ -843,6 +878,7 @@ function buildState(nb, p, mc) {
 // Writes are queued so they reach the server in order. Resolves true on success.
 function pushState(st, prev) {
   const rid = roomId, rd = round;
+  lastUpdAt = Date.now();   // our own write counts as room activity (no false stale notice after it)
   const p = pushQ.then(async () => {
     if (rid !== roomId) return false;
     try {
@@ -871,6 +907,7 @@ async function doRematch() {
   if (mode!=='online' || !roomId || !gameOver || waitingGuest) return;
   const btn=document.getElementById('btn-again');
   btn.disabled=true;
+  lastUpdAt = Date.now();
   const nh = 3-hostColor;
   const st = {board:initBoard(),turn:1,moves:0,winner:0,reason:'normal',loser:0,pass:false,lastMove:null,round:round+1,hostColor:nh};
   try {

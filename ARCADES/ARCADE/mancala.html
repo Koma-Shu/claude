@@ -450,10 +450,16 @@ function getState(mv){
   return{seeds:[...seeds],turn,gameOver,winner,round,mv:mv||null,from,seq:onlineSeq};
 }
 
+// lastPush: our newest board write, so a leave can let it land before reading the room.
+let lastPush=null;
 async function pushOnline(mv,extra){
+  // Once we have left (notifyLeave), never write the board again: a late push from a move
+  // that was still animating would overwrite the opponent's `left` marker (orphan room).
+  if(leftSent===roomId)return;
   const st=Object.assign(getState(mv),extra||{});
   updateSbar();
-  try{await NETPLAY.pushState(roomId,st);}catch(e){console.error(e);}
+  const p=lastPush=NETPLAY.pushState(roomId,st);
+  try{await p;}catch(e){console.error(e);}
 }
 
 function updateSbar(){
@@ -896,18 +902,31 @@ function onlineRematch(){
 // Mark the room as left WITHOUT overwriting the server's board with our (possibly
 // stale) copy: read the current state, add `left`, bump seq past anything seen, and
 // write conditionally on the seq we read so a concurrent move is not clobbered.
-async function sendLeave(id,who,knownSeq){
-  for(let i=0;i<4;i++){
-    let cur=null;
-    try{const r=await NETPLAY.getRoom(id);if(!r)return;cur=r.state;}catch(e){}
-    if(!cur||typeof cur!=='object'||typeof cur.seq!=='number'){
-      try{await NETPLAY.pushState(id,{left:who,seq:knownSeq+1,gameOver:true});}catch(e){}
-      return;
+// close() writes status 'closed'; it runs after the first read, so a 'closed' seen by
+// that read can only come from the opponent (who left first, even if a racing board
+// write erased its `left` marker) → we are the last one out and delete the room.
+async function sendLeave(id,who,knownSeq,close){
+  // Let our own in-flight board write land first so the read sees the final row.
+  if(lastPush)await Promise.race([lastPush.catch(()=>{}),new Promise(r=>setTimeout(r,1500))]);
+  let closing=null;
+  const doClose=()=>{if(!closing)closing=close?close():Promise.resolve();return closing;};
+  try{
+    for(let i=0;i<4;i++){
+      let r=null,cur=null;
+      try{r=await NETPLAY.getRoom(id);if(!r)return;cur=r.state;}catch(e){}
+      if(i===0&&r&&r.status==='closed'){await NETPLAY.deleteRoom(id);return;}
+      // Already marked. If the opponent left first (both leaving at once), nobody stays
+      // behind to delete the room, so the last leaver removes it.
+      if(cur&&typeof cur==='object'&&cur.left!=null){if(cur.left!==who)await NETPLAY.deleteRoom(id);return;}
+      doClose();
+      if(!cur||typeof cur!=='object'||typeof cur.seq!=='number'){
+        try{await NETPLAY.pushState(id,{left:who,seq:knownSeq+1,gameOver:true});}catch(e){}
+        return;
+      }
+      const st=Object.assign({},cur,{left:who,seq:Math.max(cur.seq,knownSeq)+1,mv:null});
+      try{if(await NETPLAY.pushState(id,st,{match:{seq:cur.seq}}))return;}catch(e){}
     }
-    if(cur.left!=null)return; // already marked (e.g. both left)
-    const st=Object.assign({},cur,{left:who,seq:Math.max(cur.seq,knownSeq)+1,mv:null});
-    try{if(await NETPLAY.pushState(id,st,{match:{seq:cur.seq}}))return;}catch(e){}
-  }
+  }finally{await closing;}
 }
 
 // Raw PATCH of the room row (keepalive, no abort signal, so it survives navigation).
@@ -928,7 +947,8 @@ function notifyLeave(){
   if(gameMode!=='online'||!id||oppLeft||leftSent===id)return null;
   leftSent=id;
   NETPLAY.stopPoll();
-  return Promise.all([patchRoom(id,{status:'closed'}),sendLeave(id,myIdx,Math.max(onlineSeq,serverSeq))]);
+  // sendLeave reads the room before 'closed' is written (to spot an opponent who left first).
+  return sendLeave(id,myIdx,Math.max(onlineSeq,serverSeq),()=>patchRoom(id,{status:'closed'}));
 }
 
 function leaveOnline(){
@@ -960,7 +980,7 @@ function startOnline(id,role,room){
   SND.startBGM?.('mahjong');
 }
 
-// Leaving the page while online: nav.js "← ARCADE" (page still alive: wait up to 1.5s
+// Leaving the page while online: nav.js "← ARCADE" (page still alive: wait up to 3s
 // for the leave writes, then navigate) and pagehide (tab closed / reload / back) as a
 // fallback with a single keepalive PATCH of state.left + status 'closed'.
 window.addEventListener('arcade:leave',e=>{
@@ -968,7 +988,7 @@ window.addEventListener('arcade:leave',e=>{
   if(!p)return;
   e.preventDefault();
   const href=e.detail&&e.detail.href;
-  Promise.race([p,new Promise(r=>setTimeout(r,1500))]).then(()=>{location.href=href;});
+  Promise.race([p,new Promise(r=>setTimeout(r,3000))]).then(()=>{location.href=href;});
 });
 window.addEventListener('pagehide',()=>{
   const id=roomId;

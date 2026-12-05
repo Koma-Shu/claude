@@ -7,7 +7,11 @@
    Clicking the link dispatches a cancelable CustomEvent 'arcade:leave' on window first, so an
    online game can tell its opponent it left (the page's own hidden back handler no longer runs).
    If a listener calls preventDefault() the navigation is cancelled (e.g. to ask "leave the game?"
-   first); the page then navigates itself with location.href = e.detail.href. */
+   first); the page then navigates itself with location.href = e.detail.href.
+   When the page is restored from the back/forward cache (pageshow with e.persisted) it is
+   reloaded, so a dead online session is never shown again.
+   While netplay.js has a lobby / poll open, the browser's own Back button also fires
+   'arcade:leave' (detail.via = 'back') before leaving — see section 5. */
 (function () {
   'use strict';
   var TARGET = 'arcade.html', LABEL = '← ARCADE';
@@ -60,4 +64,44 @@
   // Re-sweep to catch buttons created/relabelled after initial load (i18n, online UI).
   setTimeout(sweep, 400);
   setTimeout(sweep, 1200);
+
+  // 4) Back/forward cache: a game page restored after the player left (browser Back) has dead
+  //    online state (its room was closed / the opponent was told it left, polls stopped). Reload
+  //    so it always starts fresh instead of showing a frozen session.
+  window.addEventListener('pageshow', function (e) {
+    if (e.persisted) { try { location.reload(); } catch (_) {} }
+  });
+
+  // 5) Browser Back during an online session. A pagehide keepalive PATCH/DELETE with custom
+  //    headers is often dropped on navigation, so the opponent would never learn we left.
+  //    ARCADE_NAV.guardBack() (called by netplay.js when a lobby opens or polling starts) adds
+  //    one same-URL history entry; pressing Back then only pops that entry (page stays alive),
+  //    we dispatch the same cancelable 'arcade:leave' as the "← ARCADE" link, and finish the
+  //    Back ourselves (history.back()) unless a listener took over navigation (preventDefault ->
+  //    it navigates to e.detail.href, the previous same-site page or arcade.html).
+  var GUARD = 'arcNavGuard';
+  function guarded() { try { return !!(history.state && history.state[GUARD]); } catch (_) { return false; } }
+  function guardBack() {
+    try {
+      if (guarded() || !history.pushState) return;
+      var st = {}; st[GUARD] = 1;
+      history.pushState(st, '', location.href);
+    } catch (_) {}
+  }
+  window.addEventListener('popstate', function (e) {
+    if (e.state && e.state[GUARD]) return;          // moved forward onto the guard entry again
+    var href = TARGET;
+    try {
+      var r = document.referrer;
+      href = (r && new URL(r).origin === location.origin && r.split('#')[0] !== location.href.split('#')[0])
+        ? r : new URL(TARGET, location.href).href;
+    } catch (_) {}
+    var ev, cancelled = false;
+    try {
+      ev = new CustomEvent('arcade:leave', { cancelable: true, detail: { href: href, via: 'back' } });
+      cancelled = !window.dispatchEvent(ev);
+    } catch (err) { if (window.console) console.error('arcade:leave', err); }
+    if (!cancelled) { try { history.back(); } catch (_) {} }
+  });
+  window.ARCADE_NAV = { guardBack: guardBack };
 })();

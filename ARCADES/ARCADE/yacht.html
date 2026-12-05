@@ -215,6 +215,7 @@ let myIdx=0,onlineRole=null,roomId=null,onlineSeq=-1,sbar=null;
 let gen=0;          // bumped on every reset; stale CPU loops / roll timers check it and bail out
 let match=0;        // online rematch counter
 let oppLeft=false;  // online: opponent announced they left
+let endedOnline=false; // the finished online game stays on screen after the opponent left
 
 function emptySheet(){const s={};CATS.forEach(c=>s[c]=null);return s;}
 
@@ -254,7 +255,7 @@ function sheetFull(s){return CATS.every(c=>s[c]!==null);}
 
 // ── Player names ─────────────────────────────────────────────────
 function pName(i){
-  if(gameMode==='online')return i===myIdx?t('you'):t('opponent');
+  if(gameMode==='online'||endedOnline)return i===myIdx?t('you'):t('opponent');
   if(gameMode==='local2p')return i===0?t('p1'):t('p2');
   return i===0?t('you'):t('cpu');
 }
@@ -453,13 +454,14 @@ function renderOverlay(){
   const t0=totalOf(sheets[0]),t1=totalOf(sheets[1]);
   let msg,col;
   if(winner===-1){msg=t('draw');col='#94a3b8';}
-  else if(gameMode==='solo'){msg=winner===0?t('youWin'):t('cpuWin');col=winner===0?'#5eead4':'#fda4af';}
+  else if(gameMode==='solo'&&!endedOnline){msg=winner===0?t('youWin'):t('cpuWin');col=winner===0?'#5eead4':'#fda4af';}
   else if(gameMode==='local2p'){msg=winner===0?t('p1Win'):t('p2Win');col='#5eead4';}
   else{msg=winner===myIdx?t('youWin'):t('oppWin');col=winner===myIdx?'#5eead4':'#fda4af';}
   $('ov-title').textContent=msg;$('ov-title').style.color=col;
   $('ov-score').textContent=`${pName(0)} ${t0} — ${t1} ${pName(1)}`;
   const host=onlineRole==='host';
-  $('ov-hint').textContent=gameMode==='online'?(host?t('hostRematch'):t('waitHost')):t('tap');
+  $('ov-hint').textContent=gameMode==='online'?(host?t('hostRematch'):t('waitHost')):
+    endedOnline?t('oppLeft')+' — '+t('tap'):t('tap');
   const again=$('ov-again');
   again.textContent=gameMode==='online'?t('rematch'):t('playAgain');
   again.style.display=gameMode==='online'&&!host?'none':'';
@@ -486,7 +488,8 @@ function newGame(){
   dice=[1,2,3,4,5];held=[false,false,false,false,false];
   rollsLeft=3;turn=0;gameOver=false;winner=-1;cpuBusy=false;
   sheets=[emptySheet(),emptySheet()];
-  if(gameMode==='local2p')myIdx=0;
+  if(gameMode==='local2p'||endedOnline)myIdx=0;
+  endedOnline=false;
   $('overlay').classList.remove('show');
   renderAll();
   renderModeUI();
@@ -661,8 +664,12 @@ function onPoll(room){
   if(gameMode!=='online'||room.id!==roomId)return;
   if(!room.state)return;
   // Leave markers are checked BEFORE the seq filter: the leaver's seq may be stale/colliding.
-  if(room.status==='closed'){opponentLeft();return;}
-  if(room.state.left!=null&&room.state.left!==myIdx){opponentLeft();return;}
+  if(room.status==='closed'||(room.state.left!=null&&room.state.left!==myIdx)){
+    // The leaver may have finished the game just before leaving: show that final result first
+    // (endGame records TRACK once), then opponentLeft() keeps the result screen.
+    if(!gameOver&&room.state.gameOver&&room.state.seq>onlineSeq)applyState(room.state);
+    opponentLeft();return;
+  }
   if(room.state.seq<=onlineSeq)return;
   applyState(room.state);
   afterTurnChange();
@@ -678,7 +685,7 @@ function hostRematch(){
   pushOnline();
 }
 function enterOnline(id,role,state){
-  gen++;cpuBusy=false;rolling=false;stopRollAnim();gameOver=false;winner=-1;oppLeft=false;
+  gen++;cpuBusy=false;rolling=false;stopRollAnim();gameOver=false;winner=-1;oppLeft=false;endedOnline=false;
   document.querySelectorAll('.np-ov:not(#np-lobby)').forEach(o=>o.remove());
   $('overlay').classList.remove('show');
   roomId=id;gameMode='online';onlineRole=role;myIdx=role==='host'?0:1;onlineSeq=-1;
@@ -719,14 +726,30 @@ function notifyLeave(){
   leaveSent=roomId;
   const rid=roomId;
   NETPLAY.stopPoll();
+  const body={status:'closed',updated_at:new Date().toISOString()};
+  // Leaving right after the final move: the normal push of the final state may still be in
+  // flight and get cancelled by the navigation, so carry the finished state (same seq, not
+  // bumped) in this write too; the opponent then shows the result instead of a wiped board.
+  if(gameOver){const s=onlineSeq;body.state=getState({seq:s});onlineSeq=s;}
   try{
     fetch(ARCADE_SB.url+`/rest/v1/rooms?id=eq.${rid}`,{method:'PATCH',keepalive:true,
       headers:{'apikey':ARCADE_SB.key,'Authorization':'Bearer '+ARCADE_SB.key,
         'Content-Type':'application/json','Prefer':'return=minimal'},
-      body:JSON.stringify({status:'closed',updated_at:new Date().toISOString()})}).catch(()=>{});
+      body:JSON.stringify(body)}).catch(()=>{});
   }catch(e){}
 }
-window.addEventListener('arcade:leave',notifyLeave);
+window.addEventListener('arcade:leave',e=>{
+  // Game just finished: let our queued pushes (the final move) land first, otherwise an older
+  // in-flight push could overwrite the final state after the 'closed' write. Max ~2s wait.
+  if(gameMode==='online'&&roomId&&gameOver&&!oppLeft&&leaveSent!==roomId&&e.detail&&e.detail.href){
+    e.preventDefault();
+    const href=e.detail.href;
+    NETPLAY.stopPoll();
+    Promise.race([pushChain,new Promise(r=>setTimeout(r,2000))]).then(()=>{notifyLeave();location.href=href;});
+    return;
+  }
+  notifyLeave();
+});
 window.addEventListener('pagehide',notifyLeave);
 function opponentLeft(){
   const rid=roomId;
@@ -734,6 +757,13 @@ function opponentLeft(){
   NETPLAY.stopPoll();
   if(rid)NETPLAY.deleteRoom(rid);
   GAMEKIT.toast(t('oppLeft'),5000);
+  if(gameOver){
+    // Finished game: keep the result on screen (no new game until the player taps); TRACK already recorded.
+    if(sbar){sbar.remove();sbar=null;}
+    gameMode='solo';onlineRole=null;roomId=null;onlineSeq=-1;oppLeft=false;endedOnline=true;
+    renderOverlay();renderModeUI();renderAll();
+    return;
+  }
   resetToSolo();
 }
 

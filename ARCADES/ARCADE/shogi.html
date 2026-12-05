@@ -844,6 +844,10 @@ function setModeBtns(activeId){
 // Leave any online room: stop polling; a host whose room never started deletes it.
 // A started room is marked 'closed' so the opponent is told; leaving a game in progress
 // (after at least one move) forfeits it. The last player to leave deletes the room.
+// Both players leaving at the same moment: the close PATCH only matches a room that is not
+// closed yet, so the server picks one first leaver. Only that player's forfeit counts (a
+// 'loss', reported once the PATCH succeeds); the second leaver finds the room already closed,
+// records nothing and deletes the room. If the PATCH fails we cannot tell, so the loss counts.
 // Returns a promise for the main write (used by the arcade:leave handler to wait for it).
 function leaveOnline(unloading=false){
   if(pollTid){clearInterval(pollTid);pollTid=null;}
@@ -855,14 +859,24 @@ function leaveOnline(unloading=false){
     sb(`/rest/v1/room_messages?room=eq.${roomId}`,{method:'DELETE',...ka}).catch(()=>{});
     done=sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'DELETE',...ka}).catch(()=>{});
   } else if(roomId){
-    if(!gameOver&&lastMoveCount>0){
-      lastMoveCount++;
+    const rid=roomId,forfeit=!gameOver&&lastMoveCount>0;
+    // The forfeit belongs to the game being left: claim its report now (a mode button starts a
+    // new game right after this) and send the loss directly once the PATCH settles.
+    const sendLoss=forfeit&&!reported?()=>{ if(window.TRACK&&TRACK.result) return TRACK.result('loss'); }:()=>{};
+    if(forfeit){
+      lastMoveCount++; reported=true;
       gameOver=true; winnerC=3-myColor; endReason='left'; resignedBy=myColor;
-      reportResult('loss');
     }
     const st=onlineState(); st.left=myColor;
-    done=sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'PATCH',...ka,
-      body:JSON.stringify({state:st,status:'closed',updated_at:new Date().toISOString()})}).catch(()=>{});
+    done=sb(`/rest/v1/rooms?id=eq.${rid}&status=neq.closed`,{method:'PATCH',...ka,
+      body:JSON.stringify({state:st,status:'closed',updated_at:new Date().toISOString()})})
+      .then(r=>{
+        if(r&&r.length) return sendLoss();
+        // The opponent closed (or deleted) the room first: no forfeit, we are the last one out.
+        sb(`/rest/v1/room_messages?room=eq.${rid}`,{method:'DELETE',...ka}).catch(()=>{});
+        return sb(`/rest/v1/rooms?id=eq.${rid}`,{method:'DELETE',...ka});
+      },()=>sendLoss())
+      .catch(()=>{});
   }
   roomId=null; myRole=null; waitingGuest=false; roomStatus=''; rematchAsked=false; lastRemoteChange=0; flip=false;
   pendingPush=null; prevResult=null; roomClosed=false; pushing=false;
