@@ -126,6 +126,10 @@
   .pin{letter-spacing:.6em;text-align:center;font-size:1.4rem;}
 
   /* ---------- viewer ---------- */
+  /* 表示・編集中は後ろの一覧を外して外側のページを動かなくする。残しておくと iPhone の Safari では
+     指の動きが中のページではなく後ろの一覧のスクロールになり、中が動かない・上部がぼやける・下に帯が出る */
+  html.layer header,html.layer main,html.layer .fab{display:none;}
+  html.layer,html.layer body{overflow:hidden;overscroll-behavior:none;}
   #viewer{position:fixed;inset:0;z-index:10;background:#fff;display:none;}
   #viewer.show{display:block;}
   #frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;}
@@ -1592,6 +1596,14 @@ function withShim(html, shim){
 
 // 表示枠（iframe）は開くたびに新しいものへ取り替える。同じ枠の srcdoc を書き換えると、
 // その遷移がブラウザの履歴に積まれ、「戻る」が一覧ではなく前に開いていたページへ戻ってしまうため。
+// 表示・編集画面が開いている間は一覧を隠す（一覧のスクロール位置は閉じたときに戻す）
+let layerY = 0;
+function syncLayer(){
+  const on = !!(current || ed), el = document.documentElement;
+  if (on === el.classList.contains('layer')) return;
+  if (on){ layerY = scrollY; el.classList.add('layer'); }
+  else { el.classList.remove('layer'); const y = layerY; scrollTo(0, y); requestAnimationFrame(() => scrollTo(0, y)); }
+}
 function mountFrame(html){
   const old = $('frame'), fr = document.createElement('iframe');
   ['id', 'title', 'sandbox', 'allow'].forEach(a => fr.setAttribute(a, old.getAttribute(a)));
@@ -1609,6 +1621,7 @@ async function openViewer(id, fromHistory){
   token = uid() + uid();
   mountFrame(withShim(f.html, shimFor(f)));
   $('viewer').classList.add('show');
+  syncLayer();
   document.title = f.title || f.name;
   f.openedAt = Date.now(); saveFile(f, { quiet: true, bump: false });
   if (!fromHistory) history.pushState({ view: id }, '', '#view=' + id);
@@ -1622,6 +1635,7 @@ function closeViewer(replace){
   document.title = 'HTML Viewer';
   if (replace) history.replaceState({ folder: cwd }, '', cwd ? '#folder=' + cwd : location.pathname);
   render();
+  syncLayer();
 }
 
 window.addEventListener('message', e => {
@@ -1871,6 +1885,7 @@ async function openEditor(id){
   $('edCode').classList.toggle('wrap', wrap); setWrapButton(wrap);
   $('edFind').hidden = true;
   $('editor').classList.add('show');
+  syncLayer();
   history.pushState({ ...(history.state || {}), edit: id }, '', location.href);
   showEdTab(ed.textOk ? 'visual' : 'code');
 }
@@ -1881,6 +1896,7 @@ function hideEditor(){
   mountEdFrame(null);
   $('edCode').value = '';
   ed = null;
+  syncLayer();
 }
 // 編集画面を閉じる（ボタンから）。履歴に積んだ分は戻る操作で消す（popstate で hideEditor）
 function closeEditor(){
@@ -2169,7 +2185,7 @@ addEventListener('drop', e => {
   else history.replaceState({ folder: null }, '', location.pathname);
   if (listY) requestAnimationFrame(() => scrollTo(0, listY));
   let ly = null;
-  addEventListener('scroll', () => { if (current) return; clearTimeout(ly); ly = setTimeout(() => ssSet('hv.listY', String(Math.round(scrollY))), 300); }, { passive: true });
+  addEventListener('scroll', () => { if (current || ed || document.documentElement.classList.contains('layer')) return; clearTimeout(ly); ly = setTimeout(() => ssSet('hv.listY', String(Math.round(scrollY))), 300); }, { passive: true });
   scheduleSync(200);
 })();
 
