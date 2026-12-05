@@ -74,6 +74,7 @@ const L={
   newRound:{ja:'新しいゲームが始まりました',en:'A new game has started'},
   prevResult:{ja:'前のゲーム',en:'Last game'},
   oppLeft:{ja:'相手が退出しました — オンライン対戦を終了しました',en:'Your opponent left — the online game has ended'},
+  playCpu:{ja:'CPU戦を始める',en:'Play vs CPU'},
 };
 let lang=(window.GAMEKIT?GAMEKIT.lang():(localStorage.getItem('lang')==='en'?'en':'ja'));
 const t=k=>(L[k]&&L[k][lang])||k;
@@ -99,7 +100,7 @@ function reportTrack(myRank,total){
   TRACK.result(myRank===1?'win':myRank===total?'loss':'draw');
 }
 let hands,placed,passesLeft,turn,finishOrder,busted,gameOver,gid=null;
-let endedOnline=false; // the finished online game stays on screen after the opponent left
+let endedOnline=false; // the online game (finished or not) stays on screen, frozen, after the opponent left
 
 function isHuman(p){return gameMode==='solo'?p===myIdx:(p===0||p===1);}
 function playerLabel(p){
@@ -166,7 +167,7 @@ function render(){
   const cE=$('cpus');cE.innerHTML='';
   for(let p=0;p<np;p++){
     if(p===myIdx)continue;
-    const d=document.createElement('div');d.className='cpu'+(turn===p&&!gameOver?' act':'');
+    const d=document.createElement('div');d.className='cpu'+(turn===p&&!gameOver&&!endedOnline?' act':'');
     let status=`${hands[p].length}${lang==='ja'?'':' '}${t('cards')} · ${t('passes')} ${passesLeft[p]}`;
     if(busted[p])status=t('bust');
     if(finishOrder.includes(p)&&!busted[p]){const r=finishOrder.indexOf(p)+1;status=(r===1?'👑 ':'')+ord(r);}
@@ -190,13 +191,14 @@ function render(){
     b.appendChild(row);
   });
   let turnTxt;
-  if(gameOver)turnTxt=endedOnline?t('oppLeft'):t('finished');
+  if(endedOnline)turnTxt=t('oppLeft');
+  else if(gameOver)turnTxt=t('finished');
   else if(turn===myIdx)turnTxt=gameMode==='local2p'?playerLabel(myIdx)+t('p2turn'):t('yourturn');
   else if(!isHuman(turn))turnTxt=playerLabel(turn)+t('cputurn');
   else turnTxt=gameMode==='local2p'?playerLabel(turn)+t('cputurn'):t('waiting');
   $('turn').textContent=turnTxt;
   const mh=$('myhand');mh.innerHTML='';
-  const myTurn=turn===myIdx&&!gameOver&&!handHidden;
+  const myTurn=turn===myIdx&&!gameOver&&!handHidden&&!endedOnline;
   (handHidden?[]:(hands[myIdx]||[])).forEach(c=>{
     const el=C.cardEl(c,true);
     const canPlay=myTurn&&playable(c);
@@ -231,14 +233,14 @@ function renderNewBtn(){
     else{nb.textContent=gameOver?t('waitHost'):t('rematch');nb.disabled=true;}
     lb.style.display='';lb.textContent=t('leave');
   }else{
-    nb.textContent=t('newgame');nb.disabled=false;
+    nb.textContent=endedOnline?t('playCpu'):t('newgame');nb.disabled=false;
     lb.style.display='none';
   }
 }
 
 function afterTurnChange(){
   render();
-  if(gameOver)return;
+  if(gameOver||endedOnline)return;
   if(!isHuman(turn)){
     if(gameMode!=='online'||onlineRole==='host'){
       clearCpu();const g=gen;
@@ -254,7 +256,7 @@ function afterTurnChange(){
 }
 
 function playCard(p,card){
-  if(turn!==p||gameOver||!playable(card))return;
+  if(turn!==p||gameOver||endedOnline||!playable(card))return;
   if(!hands[p].some(c=>c.id===card.id))return;
   placed[card.suit].add(card.value);
   hands[p]=hands[p].filter(c=>c.id!==card.id);
@@ -263,7 +265,7 @@ function playCard(p,card){
   next();
 }
 function doPass(p){
-  if(turn!==p||gameOver||(passesLeft[p]||0)<=0)return;
+  if(turn!==p||gameOver||endedOnline||(passesLeft[p]||0)<=0)return;
   passesLeft[p]--;
   SND.sfx.click&&SND.sfx.click();
   next();
@@ -395,16 +397,17 @@ function onPoll(room){
   if(room.state.gameOver){if(!wasOver||newGame)endGame(true);else render();return;}
   afterTurnChange();
 }
-// The opponent left (left marker) or the room was deleted (onGone): end the online game, back to CPU play.
+// The opponent left (left marker) or the room was deleted (onGone): end the online game.
 // The abandoned game is not tracked (same as pressing "Leave Online").
-// A finished game keeps its result on screen (with the notice in the turn line) instead of a new deal.
+// The board stays on screen, frozen (a finished game keeps its result), with a persistent notice in the
+// turn line; a CPU game starts only when the player presses "Play vs CPU" (or picks another mode).
 function oppGone(delRoom){
   if(gameMode!=='online')return;
   const rid=roomId;
-  leaveOnline(false);toast(t('oppLeft'),7000);
+  leaveOnline(false); // the notice stays in the turn line (relabels on a language change)
   if(delRoom&&NETPLAY.deleteRoom)NETPLAY.deleteRoom(rid); // the leaver may have left it for us to read
-  if(gameOver){endedOnline=true;render();updateBtns();return;}
-  SND.startBGM&&SND.startBGM('game');setup();updateBtns();
+  if(!gameOver)SND.stopBGM&&SND.stopBGM();
+  endedOnline=true;render();updateBtns();
 }
 // Leaving the page mid-game ("← ARCADE" link or closing the tab): tell the opponent with requests that
 // outlive the page (keepalive, no abort signal). The left marker is read before the seq filter; the room
@@ -445,16 +448,18 @@ function rematch(){
 function leaveOnline(notify){
   NETPLAY.stopPoll();if(sbar){sbar.remove();sbar=null;}
   if(notify&&roomId){
-    // Tell the other side, then (host) remove the room once the guest had time to poll the flag.
-    const rid=roomId,host=onlineRole==='host',st=JSON.parse(JSON.stringify(getState()));st.left=myIdx;
-    sendState(st,rid).then(()=>{if(host&&NETPLAY.deleteRoom)setTimeout(()=>NETPLAY.deleteRoom(rid),6000);});
+    // Tell the other side, then remove the room (either role): mid-game at once, since a push from the
+    // opponent (e.g. a host CPU move) can overwrite the marker and onGone is then the only signal; after
+    // a finished game a little later, so the opponent can still read the final result in the marker.
+    const rid=roomId,over=gameOver,st=JSON.parse(JSON.stringify(getState()));st.left=myIdx;
+    sendState(st,rid).then(()=>{if(NETPLAY.deleteRoom)setTimeout(()=>NETPLAY.deleteRoom(rid),over?6000:0);});
   }
   gen++;clearCpu();
   gameMode='solo';onlineRole=null;roomId=null;prevSummary=null;
 }
 function startOnline(id,room,role){
   gen++;clearCpu();
-  roomId=id;onlineRole=role;myIdx=role==='host'?0:1;gameMode='online';prevSummary=null;handHidden=false;
+  roomId=id;onlineRole=role;myIdx=role==='host'?0:1;gameMode='online';prevSummary=null;handHidden=false;endedOnline=false;
   gid=null;applyState(room.state);onlineSeq=room.state.seq;
   if(sbar)sbar.remove();sbar=NETPLAY.statusBar(lang);sbar.online(role);
   resetResult();trackSent=false;

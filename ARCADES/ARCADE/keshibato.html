@@ -359,6 +359,7 @@ let myPeerId='';
 let lobbySlots=[];    // [{peerId, name, idx}]
 let olStarted=false;  // host: game started (late hellos are refused)
 let goneP=new Set();  // player indices that left mid-match
+let leftPeers=new Set(); // host: guest ids that sent 'leave' (a late hello from them is ignored)
 let shotNo=0;         // flicks done this match (host authoritative) — stale flicks are rejected
 let predictedFlick=-1;// guest: flick id we already animated locally
 let netQ=[], netBusy=false, netEpoch=0;  // guest: ordered host messages, paused while animating
@@ -452,7 +453,7 @@ function createRoom(){
   const code=genCode();
   MODE='online';
   RM_ROOM=code; RM_ME='host'; RM_SEQ=0; myPeerId='host';
-  IS_HOST=true; LOCAL_IDX=0; olStarted=false; goneP=new Set(); shotNo=0; HOST_SEQ=0; byeSent=false;
+  IS_HOST=true; LOCAL_IDX=0; olStarted=false; goneP=new Set(); leftPeers=new Set(); shotNo=0; HOST_SEQ=0; byeSent=false;
   lobbySlots=[{peerId:'host',name:myName,idx:0}];
   playerNames=[myName,'','',''];
   // The code is shown only once the 'host-ready' row exists — a guest that
@@ -475,6 +476,9 @@ function createRoom(){
 function hostOnMsg(sender,d){
   if(!IS_HOST||!d) return;
   if(d.type==='hello'){
+    // a guest that left while its hello was still in flight: its 'leave' can be
+    // stored before the hello, so never (re)add a sender that already left
+    if(leftPeers.has(sender)) return;
     let s=lobbySlots.find(x=>x.peerId===sender);
     if(!s){
       if(olStarted){ rmSend({type:'started',to:sender}); return; }
@@ -484,6 +488,7 @@ function hostOnMsg(sender,d){
     } else if(d.name){ s.name=String(d.name).slice(0,10); }
     updateLobbyUI(); broadcastLobby(); updateOnlineStartBtn();
   } else if(d.type==='leave'){
+    leftPeers.add(sender);
     hostPlayerLeft(sender);
   } else if(d.type==='flick' && phase==='aiming' && olStarted){
     const slot=lobbySlots.find(x=>x.peerId===sender);
@@ -825,6 +830,9 @@ window.addEventListener('arcade:leave',e=>{
 });
 // Closing the tab: best-effort goodbye (keepalive, no abort signal).
 window.addEventListener('pagehide',()=>{ olSayBye(); });
+// Restored from the back/forward cache after that goodbye: the room is already
+// left, so do not resume polling as a dead participant — reset to the title.
+window.addEventListener('pageshow',e=>{ if(e.persisted&&RM_ROOM&&byeSent) leaveOnline(); });
 
 // ═══════════════════════════════════════════════════
 // GAME LOGIC

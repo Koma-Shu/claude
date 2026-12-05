@@ -527,11 +527,14 @@ function onPoll(room){
 // The other human left (or the room is gone): end the online game. Input and CPUs stop
 // (onlineRole=null), the board stays with a notice; New game / mode buttons go back to vs CPU.
 // No TRACK for an abandoned game (neither side reports one).
+// pendingDel: the room this delayed delete is for, so leaving the page within those 3 s
+// (← ARCADE / pagehide, which kill the timer) still deletes it; both humans have left by then.
+let pendingDel=null;
 function oppLeft(delRoom){
   if(gameMode!=='online'||!onlineRole)return;
   const rid=roomId;
   leaveOnline(false);
-  if(delRoom&&rid)setTimeout(()=>NETPLAY.deleteRoom(rid),3000);
+  if(delRoom&&rid){pendingDel=rid;setTimeout(()=>{if(pendingDel===rid){pendingDel=null;NETPLAY.deleteRoom(rid);}},3000);}
   clearPending();
   leftNote=gameOver?'over':'mid';
   if(!gameOver)SND.stopBGM&&SND.stopBGM();
@@ -540,17 +543,39 @@ function oppLeft(delRoom){
 }
 // Tell the opponent we left: one PATCH that sets status 'closed' (never overwritten by state
 // pushes) plus state.left. keepalive lets it outlive the page; no AbortController signal.
+// The PATCH only matches a room that is not 'closed' yet: if it matches nothing, the other
+// human already left (and nobody is left to see a notice), so we delete the room instead of
+// leaving it behind. When the page is going away (pagehide) the response is often never read, so
+// a keepalive DELETE also goes out that only matches a room the OTHER side closed (state.left
+// is theirs); our own PATCH sets state.left to our role, so whichever request lands first it
+// can never remove a room the other player is still in. That DELETE is sent again once the
+// PATCH has answered (if the page still runs), for when both close at the same moment and the
+// first one reached the server before the other side's PATCH; rows still missed then are
+// removed by the server-side TTL sweep.
 let leaveSent=false;
-function sendLeave(){
+function sendLeave(unloading){
   if(leaveSent||!roomId||gameMode!=='online'||!onlineRole||!hands)return Promise.resolve();
   leaveSent=true;
+  const rid=roomId,role=onlineRole;
   let st;try{st=JSON.parse(JSON.stringify(getState()));}catch(_){st={};}
-  st.left=onlineRole;st.ended=true;
+  st.left=role;st.ended=true;
   const SB=window.ARCADE_SB;
+  const hd={'apikey':SB.key,'Authorization':'Bearer '+SB.key,'Content-Type':'application/json'};
+  const q=SB.url+'/rest/v1/rooms?id=eq.'+encodeURIComponent(rid);
+  const delOther=()=>fetch(q+'&status=eq.closed&state->>left=neq.'+role,{method:'DELETE',keepalive:true,headers:hd}).catch(()=>{});
   try{
-    return fetch(SB.url+'/rest/v1/rooms?id=eq.'+encodeURIComponent(roomId),{method:'PATCH',keepalive:true,
-      headers:{'apikey':SB.key,'Authorization':'Bearer '+SB.key,'Content-Type':'application/json','Prefer':'return=minimal'},
-      body:JSON.stringify({state:st,status:'closed',updated_at:new Date().toISOString()})}).catch(()=>{});
+    const p=fetch(q+'&status=neq.closed',{method:'PATCH',keepalive:true,headers:Object.assign({'Prefer':'return=representation'},hd),
+      body:JSON.stringify({state:st,status:'closed',updated_at:new Date().toISOString()})})
+      .then(r=>r.ok?r.json():null).then(rows=>{
+        if(Array.isArray(rows)&&!rows.length){
+          // other human already left: rooms row first (what ← ARCADE waits for), messages in parallel
+          fetch(SB.url+'/rest/v1/room_messages?room=eq.'+encodeURIComponent(rid),{method:'DELETE',keepalive:true,headers:hd}).catch(()=>{});
+          return fetch(q,{method:'DELETE',keepalive:true,headers:hd}).catch(()=>{});
+        }
+        if(unloading)return delOther();
+      }).catch(()=>{});
+    if(unloading)delOther();
+    return p;
   }catch(_){return Promise.resolve();}
 }
 // notify=true tells the other side we left; the host also deletes the room.
@@ -565,15 +590,26 @@ function leaveOnline(notify=true){
 }
 // "← ARCADE" (nav.js): hold the navigation until the leave notice is written (max 1.5s).
 window.addEventListener('arcade:leave',e=>{
-  if(gameMode!=='online'||!roomId||!onlineRole||leaveSent)return;
   const href=e.detail&&e.detail.href;
   if(!href)return;
+  // opponent left < 3 s ago: delete that room now (the page change would kill the timer)
+  const del=pendingDel?NETPLAY.deleteRoom(pendingDel):null;pendingDel=null;
+  const live=gameMode==='online'&&roomId&&onlineRole&&!leaveSent;
+  if(!del&&!live)return;
   e.preventDefault();
-  const p=sendLeave();
+  const p=Promise.all([del,live?sendLeave():null]);
   Promise.race([p,new Promise(r=>setTimeout(r,1500))]).then(()=>{location.href=href;});
 });
 // Tab close / any other navigation: best-effort keepalive write.
-window.addEventListener('pagehide',()=>{sendLeave();});
+window.addEventListener('pagehide',()=>{
+  if(pendingDel){
+    const SB=window.ARCADE_SB,hd={'apikey':SB.key,'Authorization':'Bearer '+SB.key},id=encodeURIComponent(pendingDel);
+    pendingDel=null;
+    try{fetch(SB.url+'/rest/v1/rooms?id=eq.'+id,{method:'DELETE',keepalive:true,headers:hd}).catch(()=>{});
+      fetch(SB.url+'/rest/v1/room_messages?room=eq.'+id,{method:'DELETE',keepalive:true,headers:hd}).catch(()=>{});}catch(_){}
+  }
+  sendLeave(true);
+});
 function makeSbar(){
   if(sbar)sbar.remove();
   sbar=NETPLAY.statusBar(lang);sbar.online(onlineRole);document.body.classList.add('online');

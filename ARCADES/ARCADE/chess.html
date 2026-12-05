@@ -870,7 +870,8 @@ function applyRemote(st) {
   if (gameOver&&myRole==='host'&&st.rematchReq&&!rematchNoticed) {
     rematchNoticed=true; GAMEKIT.toast(T('oppWantsRematch')); setOnlineMsg([['oppWantsRematch']]); updateAgainBtn();
   }
-  if (myRole==='host'&&st.guestLeft&&!oppGone) { oppGone=true; gameOver=true; setOnlineMsg([['oppLeft']]); stopPoll(); refreshUI(); }
+  // The guest left the room (leaveOnline): the host is the last one in it, so it cleans up.
+  if (myRole==='host'&&st.guestLeft&&!oppGone) { oppGone=true; gameOver=true; setOnlineMsg([['oppLeft']]); stopPoll(); if (roomId) deleteRoom(roomId); refreshUI(); }
 }
 let pollBusy=false;
 async function pollRoom() {
@@ -905,9 +906,10 @@ function stopPoll() { if (pollTid) { clearInterval(pollTid); pollTid=null; } }
 function deleteRoom(id,keepalive) {
   const h={'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY};
   try {
-    fetch(SUPABASE_URL+'/rest/v1/rooms?id=eq.'+id,{method:'DELETE',headers:h,keepalive:!!keepalive}).catch(()=>{});
-    fetch(SUPABASE_URL+'/rest/v1/room_messages?room=eq.'+id,{method:'DELETE',headers:h,keepalive:!!keepalive}).catch(()=>{});
-  } catch(e) {}
+    return Promise.all([
+      fetch(SUPABASE_URL+'/rest/v1/rooms?id=eq.'+id,{method:'DELETE',headers:h,keepalive:!!keepalive}).catch(()=>{}),
+      fetch(SUPABASE_URL+'/rest/v1/room_messages?room=eq.'+id,{method:'DELETE',headers:h,keepalive:!!keepalive}).catch(()=>{})]);
+  } catch(e) { return Promise.resolve(); }
 }
 // Leave the current room. An unfinished game counts as a resignation. Returns false if cancelled.
 function leaveOnline() {
@@ -915,14 +917,27 @@ function leaveOnline() {
   const active=!gameOver&&!waitingGuest&&!oppGone;
   if (active&&!confirm(T('leaveConfirm'))) return false;
   const id=roomId, role=myRole;
+  let done=Promise.resolve();
   if (active) {
     lastMoveCount++;
     const st=mkState({winner:3-myColor,reason:'resign'});
     if (role==='guest') st.guestLeft=true;
-    pushState(st,id);
+    done=pushState(st,id);
     finishGame(3-myColor,'resign');
   } else if (role==='guest'&&!oppGone&&remoteSt) {
-    sb(`/rest/v1/rooms?id=eq.${id}&state->>winner=neq.0`,{method:'PATCH',body:JSON.stringify({state:{...remoteSt,guestLeft:true}})}).catch(()=>{});
+    done=sb(`/rest/v1/rooms?id=eq.${id}&state->>winner=neq.0`,{method:'PATCH',body:JSON.stringify({state:{...remoteSt,guestLeft:true}})}).catch(()=>{});
+  }
+  // Both left: if a re-read after our write shows the host already closed the room from its page
+  // (notifyLeave) before our poll noticed, nobody else is left to clean up, so delete it ourselves.
+  // Checked once right away and once more after a host poll interval has surely passed: a host that
+  // was still in the room deletes it on seeing guestLeft, so a row still showing our guestLeft (or
+  // 'closed') means the host is gone too (e.g. it closed the tab before its poll noticed).
+  if (role==='guest'&&!oppGone) {
+    const recheck=sel=>sb(`/rest/v1/rooms?id=eq.${id}&select=${sel}`);
+    done.then(()=>recheck('status'))
+      .then(rows=>{ if (rows&&rows[0]&&rows[0].status==='closed') deleteRoom(id); }).catch(()=>{});
+    setTimeout(()=>{ done.then(()=>recheck('status,state')).then(rows=>{
+      if (rows&&rows[0]&&(rows[0].status==='closed'||(rows[0].state&&rows[0].state.guestLeft))) deleteRoom(id); }).catch(()=>{}); },2500);
   }
   if (role==='host') { if (active) setTimeout(()=>deleteRoom(id),6000); else deleteRoom(id); }
   stopPoll(); roomId=null; myRole=null; waitingGuest=false; oppGone=false; round=0; remoteSt=null;
@@ -989,28 +1004,53 @@ document.getElementById('code-input').addEventListener('keydown',e=>{ if (e.key=
 // move counter or overwritten by a state push); an unfinished game counts as resigning, as in
 // leaveOnline(). A host who leaves before anyone joins just deletes the room.
 let leaveSent=false;
-function notifyLeave() {
+// defer (the '← ARCADE' path, page still alive): an unfinished game is not resigned right away; the
+// caller resigns only if the PATCH response did not show the opponent already resigned / left first.
+function notifyLeave(defer) {
   if (leaveSent||mode!=='online'||!roomId) return null;
   leaveSent=true;
   const id=roomId;
   stopPoll();
   if (myRole==='host'&&waitingGuest) { deleteRoom(id,true); return null; }
-  if (oppGone) return null;
+  // The opponent already left and we cleaned up then; repeat the delete (and let '← ARCADE' wait
+  // for it) in case that request was still in flight and would be cut off by the navigation.
+  if (oppGone) return deleteRoom(id,true);
   // A finished round's final state rides along, so it cannot be lost behind the closed marker.
-  // The status=neq.closed filter matches nothing if the opponent already left too: then nobody
-  // would remain to clean up, so delete the room ourselves.
+  // The status=neq.closed filter matches nothing if the opponent already left too, and the returned
+  // row shows guestLeft if the guest left the room (leaveOnline) before our poll noticed: either way
+  // nobody would remain to clean up, so delete the room ourselves.
+  // The ridden-along state is our possibly stale copy: never let it overwrite a guestLeft the guest
+  // wrote since our last poll (the filter then matches nothing, i.e. both left -> delete).
   const body={status:'closed',updated_at:new Date().toISOString()};
-  if (remoteSt&&remoteSt.winner>0&&(remoteSt.round||1)===round) body.state=remoteSt;
-  const p=fetch(SUPABASE_URL+'/rest/v1/rooms?id=eq.'+id+'&status=neq.closed',{method:'PATCH',keepalive:true,
+  let filt='&status=neq.closed';
+  if (remoteSt&&remoteSt.winner>0&&(remoteSt.round||1)===round) {
+    body.state=remoteSt; filt+='&or=(state->>guestLeft.is.null,state->>guestLeft.neq.true)';
+  }
+  const fin=defer&&!gameOver;   // resolve our result from the room before resigning
+  const p=fetch(SUPABASE_URL+'/rest/v1/rooms?id=eq.'+id+filt,{method:'PATCH',keepalive:true,
     headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Content-Type':'application/json','Prefer':'return=representation'},
-    body:JSON.stringify(body)}).then(r=>r.ok?r.json():null).then(rows=>{ if (rows&&!rows.length) deleteRoom(id,true); }).catch(()=>{});
-  if (!gameOver) finishGame(3-myColor,'resign');
+    body:JSON.stringify(body)}).then(r=>r.ok?r.json():null).then(async rows=>{
+      if (!rows) return;
+      let st=rows.length?rows[0].state:null;
+      // 0 rows mid-game: the opponent closed first; read its final state (a mate / resign it made).
+      if (fin&&!rows.length) { try { const r2=await sb(`/rest/v1/rooms?id=eq.${id}&select=state`); st=r2&&r2[0]&&r2[0].state; } catch(e) {} }
+      if (!rows.length||(st&&st.guestLeft)) deleteRoom(id,true);
+      if (fin&&!gameOver&&st) applyRemote(st);              // opponent resigned / mated first
+      if (fin&&!gameOver&&!rows.length) finishGame(myColor,'left');   // opponent left first: their resign
+    }).catch(()=>{});
+  if (!defer&&!gameOver) finishGame(3-myColor,'resign');
   return p;
 }
 window.addEventListener('arcade:leave',e=>{
-  const p=notifyLeave(); if (!p) return;
+  const active=mode==='online'&&!gameOver;
+  const p=notifyLeave(true); if (!p) return;
   e.preventDefault();   // give the write up to ~1.5s, then navigate
-  Promise.race([p,new Promise(r=>setTimeout(r,1500))]).then(()=>{ location.href=e.detail.href; });
+  const t=new Promise(r=>setTimeout(r,1500));
+  // Leaving mid-game records a result now, so keep the page for the rest of the 1.5s to let it send.
+  Promise.race([p.then(()=>active?t:0),t]).then(()=>{
+    if (mode==='online'&&!gameOver) finishGame(3-myColor,'resign');
+    location.href=e.detail.href;
+  });
 });
 window.addEventListener('pagehide',()=>{ notifyLeave(); });
 

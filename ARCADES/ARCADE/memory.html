@@ -162,9 +162,14 @@ function pick(i){
   if(gameMode==='online')pushOnline();
   renderStatus();
 }
+// CARDS.flipCard/flipBack rebuild className at the half-turn, dropping our 'cell' class:
+// re-add it right after the swap (same-delay timers run in order) and again on completion.
+function keepCell(el){el.classList.add('cell');}
+function flipUp(el,c,cb){C.flipCard(el,c,()=>{keepCell(el);cb&&cb();});setTimeout(()=>keepCell(el),140);}
+function flipDown(el){C.flipBack(el,()=>keepCell(el));setTimeout(()=>keepCell(el),140);}
 function flipOpen(i,cb){
   flipped.push(i);faceUp[i]=true;remember(i);SND.sfx.flip&&SND.sfx.flip();
-  C.flipCard(cellEls[i],cards[i],cb);
+  flipUp(cellEls[i],cards[i],cb);
 }
 
 function resolveFlip(){
@@ -187,7 +192,7 @@ function resolveFlip(){
       if(g!==gen)return;
       flipped=[];busy=false;
       SND.sfx.discard&&SND.sfx.discard();
-      C.flipBack(cellEls[a]);C.flipBack(cellEls[b]);faceUp[a]=faceUp[b]=false;
+      flipDown(cellEls[a]);flipDown(cellEls[b]);faceUp[a]=faceUp[b]=false;
       turn=1-turn;
       if(gameMode==='online')pushOnline();
       renderStatus();
@@ -254,9 +259,9 @@ function syncView(open){
     const want=matched[i]||open.includes(i);
     if(want&&!faceUp[i]){
       faceUp[i]=true;
-      C.flipCard(el,cards[i],()=>{if(matched[i])el.classList.add('matched');});
+      flipUp(el,cards[i],()=>{if(matched[i])el.classList.add('matched');});
     }else if(!want&&faceUp[i]){
-      faceUp[i]=false;C.flipBack(el);
+      faceUp[i]=false;flipDown(el);
     }else if(matched[i]&&!el.classList.contains('matched')&&faceUp[i]){
       setTimeout(()=>el.classList.add('matched'),350);
     }

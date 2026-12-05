@@ -86,7 +86,7 @@ ARCADE とは**別の Supabase プロジェクト**を使い、Supabase Auth + R
   `startPoll(id,ms,cb,{onGone})` でルーム削除（相手の退出）を検知。表示中のロビー等は言語切替に追従。
   `showHandoff(name,lang,cb,{hint})` はヒント文を差し替え可能で、オーバーレイ要素を返す。
 - `track.js` — `TRACK.result('win'|'loss'|'draw')`。CPU戦・オンラインの1ゲームにつき1回だけ記録（ローカル2Pでは記録しない）。
-- `sound.js`（BGM/効果音、右下）、`cards.js`（トランプ描画）、`nav.js`（「← ARCADE」ボタン。クリック時に `window` へキャンセル可能な `arcade:leave` イベントを送るので、オンライン中のゲームは相手に退出を通知できる）。
+- `sound.js`（BGM/効果音、右下）、`cards.js`（トランプ描画）、`nav.js`（「← ARCADE」ボタン。クリック時に `window` へキャンセル可能な `arcade:leave` イベントを送るので、オンライン中のゲームは相手に退出を通知できる。オンラインのロビー／対戦中はブラウザの「戻る」でも同じ `arcade:leave` を送る。バックフォワードキャッシュから復元されたゲーム画面は自動で再読み込みする）。
 
 `sw.js` はこれらとゲームをプリキャッシュします。共有ファイルを追加・更新したら `CACHE` のバージョンを上げてください。
 
@@ -105,6 +105,7 @@ ARCADE とは**別の Supabase プロジェクト**を使い、Supabase Auth + R
 
 7. `supabase_migrate_v7_security.sql` — **セキュリティの根本対策（必須）**。全テーブルの「誰でも全操作可」をやめ、本人・友達・管理者だけが読み書きできるようにする
 8. `supabase_migrate_v8_cleanup.sql` — （任意）personal-tools へ移転した ENGLISH / STUDY の学習データ用テーブルを削除する
+9. `supabase_migrate_v9_room_ttl.sql` — （任意）放置されたオンライン対戦ルームの自動削除。最終更新・作成ともに 6 時間以上たった `rooms`（`created_at` はサーバ時刻なので、端末の時計がずれていても新しいルームは消えない）と、6 時間以上前の `room_messages` を消す関数 `arcade_sweep_rooms()` を作り、pg_cron が使える場合は毎時実行に登録する（使えない場合は登録をスキップするだけで失敗しない）。実行しなくても、`netplay.js` の `NETPLAY.sweepStale()` がルーム作成時（最大 10 分に 1 回）に同じ条件で掃除する
 
 ### セキュリティの仕組み（v7 以降）
 

@@ -36,7 +36,25 @@
      NETPLAY.setLang(l?) re-localizes every open lobby / handoff / status bar / notice.
        This also happens automatically whenever <html lang> changes (GAMEKIT.setLang, the
        GAMEKIT lang button and GAMEKIT.refreshLang all set it) or a GAMEKIT onLangChange fires.
-     NETPLAY.version -> '1.1.0'
+     NETPLAY.version -> '1.1.1'
+
+   Additions in 1.1.1:
+     NETPLAY.sweepStale(serverNow?) -> void   best-effort, fire-and-forget clean-up of orphan rooms:
+       deletes rooms whose updated_at AND server-set created_at are both older than 6 h, and
+       room_messages older than 6 h. Throttled to once per 10 min per browser (localStorage
+       'np_sweep_at'). Called automatically by createRoom right after the insert, with the new row's
+       server-side created_at as the clock. updated_at is written from client clocks, so the extra
+       created_at condition (always set by the DB) guarantees a room younger than 6 h is never
+       swept, whatever any client's clock says. (supabase_migrate_v9_room_ttl.sql does the same
+       server-side, hourly, if pg_cron is available.)
+     joinRoom(code,game,opts?) opts.abort() -> true cancels the join before the seat is claimed
+       (throws Error('ABORTED')).
+     showLobby: a guest that leaves (← ARCADE) while its join is still in flight waits for the join
+       to settle (max ~3 s) and, if the seat was claimed, deletes the room so the host's lobby resets
+       instead of waiting for nobody.
+     Browser Back: while a lobby or a poll is active, nav.js (ARCADE_NAV.guardBack) turns the
+       browser's Back into the same cancelable 'arcade:leave' event as "← ARCADE", so the page can
+       tell its opponent before leaving (pagehide keepalive writes are often dropped).
 
    Notes for game pages
      - showHandoff(name,...): a plain-string name is shown in the language it was written in and is
@@ -129,21 +147,46 @@ function _setTurn(roomId,st){
   if(st&&typeof st==='object'&&('turn' in st))_turn={room:roomId,known:true,v:st.turn};
 }
 
+// ── Stale-room TTL sweep ───────────────────────────────────────────────────
+// Rooms orphaned by crashes / both players leaving at once are removed once they have been
+// idle for 6 h. Fire-and-forget; failures are ignored.
+const _SWEEP_AGE=6*3600*1000,_SWEEP_EVERY=10*60*1000,_SWEEP_KEY='np_sweep_at';
+function sweepStale(serverNow){
+  try{
+    const now=Date.now(),ref=serverNow!=null?_ts(serverNow):now;
+    if(ref==null)return;
+    let last=0;try{last=+localStorage.getItem(_SWEEP_KEY)||0;}catch(_){}
+    if(last&&now-last<_SWEEP_EVERY&&last<=now)return;
+    try{localStorage.setItem(_SWEEP_KEY,String(now));}catch(_){}
+    const cut=encodeURIComponent(new Date(ref-_SWEEP_AGE).toISOString());
+    const min={headers:{'Prefer':'return=minimal'},method:'DELETE'};
+    // created_at comes from the DB default (never from a client), so even a client whose clock
+    // is hours behind (its updated_at looks old) cannot get a fresh room swept.
+    sb(`/rest/v1/rooms?updated_at=lt.${cut}&created_at=lt.${cut}`,min).catch(()=>{});
+    sb(`/rest/v1/room_messages?created_at=lt.${cut}`,min).catch(()=>{});
+  }catch(_){}
+}
+
 async function createRoom(game,state){
   const id=genCode(),tok=genTok();
-  await sb('/rest/v1/rooms',{method:'POST',
+  const ins=await sb('/rest/v1/rooms',{method:'POST',
     body:JSON.stringify({id,game,state,player1_token:tok,status:'waiting',updated_at:new Date().toISOString()})});
+  // created_at is filled in by the server, so it is a trustworthy "now" for the TTL sweep.
+  const srvNow=ins&&ins[0]&&ins[0].created_at;
+  if(srvNow)sweepStale(srvNow);
   _setTurn(id,state);
   return{id,tok};
 }
 function normCode(code){return String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
-async function joinRoom(code,game){
+async function joinRoom(code,game,opts){
   code=normCode(code);
   if(code.length!==6)throw new Error('ROOM_NOT_FOUND');
   const rows=await sb(`/rest/v1/rooms?id=eq.${code}&game=eq.${encodeURIComponent(game)}`);
   if(!rows||!rows.length)throw new Error('ROOM_NOT_FOUND');
   const room=rows[0];
   if(room.status!=='waiting')throw new Error('ROOM_STARTED');
+  // The caller is leaving the page: do not take the seat at all.
+  if(opts&&typeof opts.abort==='function'&&opts.abort())throw new Error('ABORTED');
   const tok=genTok();
   // Atomic claim: filter on status=waiting so two simultaneous joiners can't
   // both take the guest seat — the loser's PATCH matches 0 rows.
@@ -279,10 +322,14 @@ function startPoll(roomId,ms,cb,opts){
   };
   _pollNow=tick;
   _pollTid=setInterval(tick,ms||1500);
+  _guardBack();
 }
 function stopPoll(){if(_pollTid){clearInterval(_pollTid);_pollTid=null;}_pollNow=null;_staleShow(false);}
 // Coming back to a hidden tab: poll immediately instead of waiting for the next tick.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&_pollNow)_pollNow();});
+
+// Browser Back -> 'arcade:leave' (nav.js), so online pages can notify the opponent first.
+function _guardBack(){try{if(w.ARCADE_NAV&&typeof w.ARCADE_NAV.guardBack==='function')w.ARCADE_NAV.guardBack();}catch(_){}}
 
 // ── Shared styles ──────────────────────────────────────────────────────────
 function injectStyles(){
@@ -371,7 +418,8 @@ function showLobby(opts){
   [title,createBtn,sep,joinRow,codeRow,status,cancelBtn].forEach(e=>ov.appendChild(e));
   document.body.appendChild(ov);
 
-  let waitTid=null,hostedId=null;
+  let waitTid=null,hostedId=null,joining=null,leaving=false;
+  _guardBack();
   codeDisp.style.userSelect='all';codeDisp.style.webkitUserSelect='all';
   codeDisp.setAttribute('role','button');codeDisp.tabIndex=0;
   const copied=()=>{setHint(P('コピーしました！','Copied!'));};
@@ -440,10 +488,16 @@ function showLobby(opts){
     const code=normCode(codeInput.value);
     if(code.length!==6){setStatus(P('6文字のコードを入力','Enter a 6-char code'));return;}
     joinBtn.disabled=true;setStatus(P('参加中…','Joining…'));
+    const p=joinRoom(code,opts.game,{abort:()=>leaving});
+    joining=p;
     try{
-      const{room,tok}=await joinRoom(code,opts.game);
+      const{room,tok}=await p;
+      if(joining===p)joining=null;
+      if(leaving)return;                 // page is leaving: onArcLeave/onHide clean the room up
       closeLobby();opts.onJoin&&opts.onJoin(room,tok);
     }catch(e){
+      if(joining===p)joining=null;
+      if(leaving)return;
       joinBtn.disabled=false;
       setStatus(errPair(e));
     }
@@ -462,7 +516,21 @@ function showLobby(opts){
   // orphan 'waiting' room so no later guest joins a dead room.
   const delWaiting=(id,keepalive)=>fetch(SB_URL+`/rest/v1/rooms?id=eq.${id}&status=eq.waiting`,
     {method:'DELETE',keepalive:!!keepalive,headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY}}).catch(()=>{});
+  // Guest leaves while its join is still in flight: the seat claim may still land on the server
+  // (host then enters a game with nobody). Wait for it (max 3s) and delete the room if it did.
+  const leaveJoining=(href,cancelable)=>{
+    const p=joining;joining=null;leaving=true;
+    let gone=false;const go=()=>{if(!gone){gone=true;if(href)location.href=href;}};
+    const timer=new Promise(r=>setTimeout(r,3000));
+    Promise.race([p.then(r=>r&&r.room&&r.room.id?deleteRoom(r.room.id):null,()=>null),timer]).then(go,go);
+  };
   const onArcLeave=e=>{
+    if(joining){
+      const href=e.detail&&e.detail.href;
+      if(href&&e.cancelable){e.preventDefault();leaveJoining(href,true);}
+      else leaving=true;
+      return;
+    }
     if(!hostedId)return;
     const id=hostedId;hostedId=null;
     if(waitTid){clearInterval(waitTid);waitTid=null;}
@@ -473,7 +541,10 @@ function showLobby(opts){
       delWaiting(id,true).then(go);setTimeout(go,1500);
     }else delWaiting(id,true);
   };
-  const onHide=()=>{if(hostedId){const id=hostedId;hostedId=null;delWaiting(id,true);}};
+  const onHide=()=>{
+    if(joining){leaving=true;joining=null;}   // a seat claim not yet sent is skipped (abort)
+    if(hostedId){const id=hostedId;hostedId=null;delWaiting(id,true);}
+  };
   window.addEventListener('arcade:leave',onArcLeave);
   window.addEventListener('pagehide',onHide);
   function closeLobby(){unLang();window.removeEventListener('arcade:leave',onArcLeave);window.removeEventListener('pagehide',onHide);
@@ -559,9 +630,9 @@ function el(tag,cls,txt){
   const e=document.createElement(tag||'div');if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;
 }
 
-const NETPLAY={createRoom,joinRoom,pushState,getRoom,deleteRoom,startPoll,stopPoll,
+const NETPLAY={createRoom,joinRoom,pushState,getRoom,deleteRoom,sweepStale,startPoll,stopPoll,
            showLobby,showHandoff,playerCountPicker,statusBar,genCode,genTok,npErr,
-           setLang:l=>_fireLang(l),version:'1.1.0',
+           setLang:l=>_fireLang(l),version:'1.1.1',
            staleMs:45000,staleNotice:true};
 w.NETPLAY=NETPLAY;
 })(window);
