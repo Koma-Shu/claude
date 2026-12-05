@@ -7,24 +7,41 @@
 <title>Tennis</title>
 <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
+<script src="../../gamekit.js"></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { overflow-x: hidden; }
   body { background: #0d0d1a; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; font-family: 'Courier New', monospace; color: #fff; }
-  canvas { border: 2px solid #444; display: block; }
+  canvas { border: 2px solid #444; display: block; max-width: 100%; height: auto; touch-action: manipulation; }
   #back-btn { position: fixed; top: 14px; right: 14px; color: #aaa; text-decoration: none; font-family: 'Courier New', monospace; font-size: 13px; background: rgba(0,0,0,0.5); padding: 6px 12px; border-radius: 4px; border: 1px solid #444; }
   #back-btn:hover { color: #fff; border-color: #888; }
-  #lang-btn { position: fixed; top: 14px; left: 14px; color: #aaa; font-family: 'Courier New', monospace; font-size: 13px; background: rgba(0,0,0,0.5); padding: 6px 12px; border-radius: 4px; border: 1px solid #444; cursor: pointer; }
-  #lang-btn:hover { color: #fff; border-color: #888; }
 
-  /* Mobile controls */
+  /* Mobile controls: flow below the canvas (not fixed) so they never sit under
+     the bottom-right GAMEKIT / sound button stack. One pad per player; the P2
+     pad is only shown in local 2P mode (split touch zones). */
   #mobile-controls {
     display: none;
-    position: fixed;
-    bottom: 0; left: 0; right: 0;
-    height: 160px;
-    pointer-events: none;
-    z-index: 20;
+    width: 100%;
+    max-width: 600px;
+    padding: 8px 12px 0;
   }
+  .m-pad {
+    position: relative;
+    height: 150px;
+    margin-bottom: 6px;
+    border-top: 1px dashed rgba(255,255,255,0.08);
+  }
+  .m-pad.p2 { display: none; }
+  body.two-p .m-pad.p2 { display: block; }
+  body.two-p .m-pad { height: 136px; }
+  .m-tag {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    font-size: 12px; letter-spacing: 2px; pointer-events: none;
+  }
+  .m-tag { display: none; }
+  body.two-p .m-tag { display: block; }
+  .m-pad.p1 .m-tag { color: #4af; }
+  .m-pad.p2 .m-tag { color: #f66; }
   .m-btn {
     position: absolute;
     background: rgba(255,255,255,0.12);
@@ -39,34 +56,51 @@
     touch-action: none;
   }
   .m-btn:active { background: rgba(255,255,255,0.28); }
-  #m-up    { width:52px;height:52px; left:88px;  bottom:100px; }
-  #m-down  { width:52px;height:52px; left:88px;  bottom:14px;  }
-  #m-left  { width:52px;height:52px; left:28px;  bottom:57px;  }
-  #m-right { width:52px;height:52px; left:148px; bottom:57px;  }
-  #m-hit   { width:80px;height:80px; right:40px; bottom:40px;
+  .m-btn.up    { width:50px;height:50px; left:58px;  top:2px;    }
+  .m-btn.down  { width:50px;height:50px; left:58px;  bottom:2px; }
+  .m-btn.left  { width:50px;height:50px; left:4px;   top:50px;   }
+  .m-btn.right { width:50px;height:50px; left:112px; top:50px;   }
+  .m-btn.hit   { width:80px;height:80px; right:10px; top:35px;
               background:rgba(0,212,170,0.25); border-color:rgba(0,212,170,0.6);
               font-size:13px; font-family:'Courier New',monospace; color:#00d4aa; }
+  .m-pad.p2 .m-btn.hit { background:rgba(232,64,64,0.22); border-color:rgba(232,64,64,0.6); color:#f88; }
+  body.two-p .m-btn.up, body.two-p .m-btn.down, body.two-p .m-btn.left, body.two-p .m-btn.right { width:44px; height:44px; }
+  body.two-p .m-btn.up    { left:52px; }
+  body.two-p .m-btn.down  { left:52px; }
+  body.two-p .m-btn.left  { top:46px; }
+  body.two-p .m-btn.right { left:100px; top:46px; }
+  body.two-p .m-btn.hit   { width:70px; height:70px; top:33px; }
   @media (pointer: coarse) {
+    body { justify-content: flex-start; padding-top: 44px; padding-bottom: 96px; }
     #mobile-controls { display: block; }
     canvas {
       width: 100vw !important;
       height: calc(100vw * 450 / 600) !important;
-      margin-bottom: 160px;
     }
   }
 </style>
 </head>
 <body>
 <a href="arcade.html" id="back-btn">← ARCADE</a>
-<button id="lang-btn" onclick="toggleLang()">EN</button>
 <canvas id="c" width="600" height="450"></canvas>
 
 <div id="mobile-controls">
-  <div class="m-btn" id="m-up">▲</div>
-  <div class="m-btn" id="m-down">▼</div>
-  <div class="m-btn" id="m-left">◀</div>
-  <div class="m-btn" id="m-right">▶</div>
-  <div class="m-btn" id="m-hit">HIT</div>
+  <div class="m-pad p2" data-p="2">
+    <div class="m-tag">P2</div>
+    <div class="m-btn up"    data-k="U">▲</div>
+    <div class="m-btn down"  data-k="D">▼</div>
+    <div class="m-btn left"  data-k="L">◀</div>
+    <div class="m-btn right" data-k="R">▶</div>
+    <div class="m-btn hit"   data-k="HIT">HIT</div>
+  </div>
+  <div class="m-pad p1" data-p="1">
+    <div class="m-tag">P1</div>
+    <div class="m-btn up"    data-k="U" id="m-up">▲</div>
+    <div class="m-btn down"  data-k="D" id="m-down">▼</div>
+    <div class="m-btn left"  data-k="L" id="m-left">◀</div>
+    <div class="m-btn right" data-k="R" id="m-right">▶</div>
+    <div class="m-btn hit"   data-k="HIT" id="m-hit">HIT</div>
+  </div>
 </div>
 
 <script>
@@ -83,7 +117,8 @@ const LANG = {
     deuce: 'デュース', adv: 'アドバンテージ',
     set: 'セット', game: 'ゲーム', match: 'マッチ',
     p1: 'P1', cpu: 'CPU', p2: 'P2',
-    rating: '評価', ratingThanks: 'ありがとうございます！',
+    p1Serve: 'P1のサーブ', p2Serve: 'P2のサーブ',
+    rateHint: '★ 評価は右下のボタンから',
   },
   en: {
     title: 'TENNIS', subtitle: 'Behind-view tennis game',
@@ -96,17 +131,41 @@ const LANG = {
     deuce: 'DEUCE', adv: 'ADVANTAGE',
     set: 'Set', game: 'Game', match: 'MATCH',
     p1: 'P1', cpu: 'CPU', p2: 'P2',
-    rating: 'Rate this game', ratingThanks: 'Thank you!',
+    p1Serve: 'P1 Serve', p2Serve: 'P2 Serve',
+    rateHint: '★ Rate this game: bottom-right button',
   }
 };
-let lang = localStorage.getItem('lang') || 'ja';
+let lang = GAMEKIT.lang();
 function T(k) { return (LANG[lang] && LANG[lang][k]) || LANG.ja[k] || k; }
-function toggleLang() {
-  lang = lang === 'ja' ? 'en' : 'ja';
-  localStorage.setItem('lang', lang);
-  document.getElementById('lang-btn').textContent = lang === 'ja' ? 'EN' : 'JA';
-}
-document.getElementById('lang-btn').textContent = lang === 'ja' ? 'EN' : 'JA';
+// Canvas texts read `lang` every frame, so switching only needs the variable.
+GAMEKIT.langButton(l => { lang = l; });
+GAMEKIT.help({
+  ja: '<h3>モード</h3><ul><li><b>1P vs CPU</b>：難易度（イージー/ノーマル/ハード）を選んでCPUと対戦。</li>' +
+      '<li><b>2P ローカル</b>：1台のキーボード（スマホは上下に分かれたタッチパッド）で2人対戦。</li></ul>' +
+      '<h3>操作</h3><table><tr><th></th><th>移動</th><th>スイング / サーブ</th></tr>' +
+      '<tr><td>1P vs CPU</td><td>矢印キー（WASDも可）</td><td>Space（F / Enterも可）</td></tr>' +
+      '<tr><td>2P：P1（手前・青）</td><td>W A S D</td><td>F</td></tr>' +
+      '<tr><td>2P：P2（奥・赤）</td><td>矢印キー</td><td>Space / Enter</td></tr></table>' +
+      '<p>ボタンを<b>長押し</b>して離すと強打（速く低い球、アウトしやすい）。軽く押すと高く安全な球。</p>' +
+      '<p>打つ瞬間の方向キー：←→でコース、相手コート方向で深い球、自分側で短い球。方向は全員<b>画面基準</b>です。</p>' +
+      '<h3>ルール</h3><ul><li>サーブは対角のサービスボックスへ。2回続けて外すとダブルフォルトで失点。</li>' +
+      '<li>相手コートで2バウンド、ネット、アウト、自コートへの打球で失点。</li>' +
+      '<li>通常のテニスと同じ 15-30-40-ゲーム（デュースあり）。6ゲーム先取（2ゲーム差）で1セット、<b>2セット先取</b>で勝利。</li></ul>' +
+      '<p>タイトル画面：↑↓でモード、←→で難易度、Spaceで開始（画面タップでも選択可）。</p>',
+  en: '<h3>Modes</h3><ul><li><b>1P vs CPU</b>: pick a difficulty (Easy / Normal / Hard) and play the CPU.</li>' +
+      '<li><b>2P Local</b>: two players on one keyboard (on phones: two touch pads, one per player).</li></ul>' +
+      '<h3>Controls</h3><table><tr><th></th><th>Move</th><th>Swing / Serve</th></tr>' +
+      '<tr><td>1P vs CPU</td><td>Arrow keys (or WASD)</td><td>Space (or F / Enter)</td></tr>' +
+      '<tr><td>2P: P1 (near, blue)</td><td>W A S D</td><td>F</td></tr>' +
+      '<tr><td>2P: P2 (far, red)</td><td>Arrow keys</td><td>Space / Enter</td></tr></table>' +
+      '<p><b>Hold</b> the swing button and release for a power shot (fast and flat, but risky). A quick tap gives a high, safe ball.</p>' +
+      '<p>Direction held at contact: left/right aims, toward the opponent hits deep, toward yourself hits short. All directions are <b>screen-relative</b>.</p>' +
+      '<h3>Rules</h3><ul><li>Serve diagonally into the service box. Two misses in a row = double fault (point lost).</li>' +
+      '<li>You lose the point on a double bounce on your side, a net ball, an out ball, or hitting into your own court.</li>' +
+      '<li>Standard scoring 15-30-40-game with deuce. 6 games (by 2) win a set; <b>first to 2 sets</b> wins the match.</li></ul>' +
+      '<p>Title screen: Up/Down = mode, Left/Right = difficulty, Space = start (or tap the options).</p>'
+});
+GAMEKIT.rating('tennis');
 
 // ── Canvas ────────────────────────────────────────────────────────────────
 const canvas = document.getElementById('c');
@@ -158,6 +217,8 @@ function ptLabel(p) {
 }
 
 function awardPoint(winner) {
+  // Serve side alternates on EVERY point (deuce points included); winGame resets it.
+  pointInGame++;
   if (score.deuce) {
     if (score.advantage === winner) {
       winGame(winner);
@@ -168,7 +229,6 @@ function awardPoint(winner) {
     }
   } else {
     score.pts[winner]++;
-    pointInGame++;
     if (score.pts[winner] >= 4) {
       if (score.pts[1 - winner] < 3) {
         winGame(winner);
@@ -196,17 +256,24 @@ function winGame(winner) {
     score.games = [0, 0];
     if (score.sets[winner] >= 2) {
       matchWinner = winner;
+      lastSets = score.sets.slice();
       state = STATE.GAME_OVER;
-      ratingShown = false;
-      ratingDone = false;
+      gameOverFrame = frameCount;
+      p1ChargeStart = -1; p2ChargeStart = -1;
       SND.stopBGM();
-      if (!mode2p) { winner === 0 ? SND.sfx.win() : SND.sfx.lose(); }
+      if (!mode2p) {
+        winner === 0 ? SND.sfx.win() : SND.sfx.lose();
+        // Single local human vs CPU → record the result (never in local 2P).
+        try { if (window.TRACK) TRACK.result(winner === 0 ? 'win' : 'loss'); } catch (_) {}
+      }
       else { SND.sfx.win(); }
     }
   }
 }
 
 let matchWinner = -1;
+let lastSets = [0, 0];     // final set score shown on the game-over screen
+let gameOverFrame = 0;     // frame the match ended (restart input is ignored briefly)
 let pointInGame = 0; // 0=deuce side, 1=ad side, alternates each point
 
 // ── Mode / Difficulty ─────────────────────────────────────────────────────
@@ -237,12 +304,6 @@ let lastHitBy = -1;
 let msg = '';
 let msgTimer = 0;
 
-// ── Rating ────────────────────────────────────────────────────────────────
-let ratingShown = false;
-let ratingDone = false;
-let ratingHover = 0;
-let ratingStars = 0;
-
 // ── Fault / Double-fault ──────────────────────────────────────────────────
 let faultCount = 0;       // 0 = first serve, 1 = second serve
 let serveInFlight = false; // true from serve launch until first bounce
@@ -259,37 +320,66 @@ let frameCount = 0;
 let p1ChargeStart = -1;
 let p2ChargeStart = -1;
 
-window.addEventListener('keydown', e => {
-  keys[e.code] = true;
-  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyF','KeyW','KeyA','KeyS','KeyD'].includes(e.code)) e.preventDefault();
-  // Start charge on press (only during active play)
-  const inPlay = state === STATE.SERVING || state === STATE.RALLY;
-  if (e.code === 'Space' && inPlay) {
-    if (!mode2p && p1ChargeStart < 0) p1ChargeStart = frameCount;   // 1P: Space = P1
-    if (mode2p  && p2ChargeStart < 0) p2ChargeStart = frameCount;   // 2P: Space = P2
-  }
-  if (e.code === 'KeyF' && mode2p && p1ChargeStart < 0 && inPlay) p1ChargeStart = frameCount; // 2P: F = P1
-});
-window.addEventListener('keyup', e => {
-  keys[e.code] = false;
-  // Release → execute shot
-  if (e.code === 'Space') {
-    if (!mode2p && p1ChargeStart >= 0) {
-      const charge = Math.min((frameCount - p1ChargeStart) / 60, 1.0);
-      p1ChargeStart = -1;
-      handleP1Action(charge);
-    }
-    if (mode2p && p2ChargeStart >= 0) {
-      const charge = Math.min((frameCount - p2ChargeStart) / 60, 1.0);
-      p2ChargeStart = -1;
-      handleP2Action(charge);
-    }
-  }
-  if (e.code === 'KeyF' && mode2p && p1ChargeStart >= 0) {
+// Direction / swing bindings. Touch pads write virtual keys 'T1U', 'T2L', ...
+// All directions are screen-relative (both players look at the same screen).
+//   1P vs CPU : arrows or WASD, swing Space / F / Enter
+//   2P local  : P1 = WASD + F,  P2 = arrows + Space / Enter
+const P1_DIR_1P = { L:['ArrowLeft','KeyA'], R:['ArrowRight','KeyD'], U:['ArrowUp','KeyW'], D:['ArrowDown','KeyS'] };
+const P1_DIR_2P = { L:['KeyA'], R:['KeyD'], U:['KeyW'], D:['KeyS'] };
+const P2_DIR    = { L:['ArrowLeft'], R:['ArrowRight'], U:['ArrowUp'], D:['ArrowDown'] };
+const SWING_1P  = ['Space', 'KeyF', 'Enter', 'NumpadEnter'];
+const SWING_P1  = ['KeyF'];
+const SWING_P2  = ['Space', 'Enter', 'NumpadEnter'];
+function dirHeld(p, d) {
+  if (keys['T' + p + d]) return true;
+  const map = p === 1 ? (mode2p ? P1_DIR_2P : P1_DIR_1P) : P2_DIR;
+  return map[d].some(c => keys[c]);
+}
+function swingOwner(code) {
+  if (!mode2p) return SWING_1P.includes(code) ? 1 : 0;
+  if (SWING_P1.includes(code)) return 1;
+  if (SWING_P2.includes(code)) return 2;
+  return 0;
+}
+function chargeStart(p) {
+  if (state !== STATE.SERVING && state !== STATE.RALLY) return;
+  if (p === 2 && !mode2p) return;
+  if (p === 1 && p1ChargeStart < 0) p1ChargeStart = frameCount;
+  if (p === 2 && p2ChargeStart < 0) p2ChargeStart = frameCount;
+}
+function chargeRelease(p) {
+  if (p === 1 && p1ChargeStart >= 0) {
     const charge = Math.min((frameCount - p1ChargeStart) / 60, 1.0);
     p1ChargeStart = -1;
     handleP1Action(charge);
   }
+  if (p === 2 && p2ChargeStart >= 0) {
+    const charge = Math.min((frameCount - p2ChargeStart) / 60, 1.0);
+    p2ChargeStart = -1;
+    handleP2Action(charge);
+  }
+}
+function isTypingTarget(t) {
+  return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+}
+
+window.addEventListener('keydown', e => {
+  if (isTypingTarget(e.target)) return;
+  keys[e.code] = true;
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyF','KeyW','KeyA','KeyS','KeyD','Enter'].includes(e.code)) e.preventDefault();
+  // Start charge on press (only during active play)
+  const p = swingOwner(e.code);
+  if (p) chargeStart(p);
+});
+window.addEventListener('keyup', e => {
+  keys[e.code] = false;
+  // Release → execute shot
+  const p = swingOwner(e.code);
+  if (p) chargeRelease(p);
+});
+window.addEventListener('blur', () => {
+  for (const k in keys) keys[k] = false;
+  p1ChargeStart = -1; p2ChargeStart = -1;
 });
 
 // ── Title ─────────────────────────────────────────────────────────────────
@@ -326,12 +416,63 @@ function drawTitle() {
   ctx.font = 'bold 22px Courier New';
   ctx.fillText('◀   ' + diffLabel + '   ▶', 300, 340);
 
+  ctx.fillStyle = '#888';
+  ctx.font = '12px Courier New';
+  const ctrl = titleMode === 0
+    ? (lang === 'ja' ? '移動:矢印/WASD   スイング:Space(長押し=強打)' : 'Move: Arrows/WASD   Swing: Space (hold = power)')
+    : (lang === 'ja' ? 'P1(手前):WASD + F    P2(奥):矢印 + Space' : 'P1 (near): WASD + F    P2 (far): Arrows + Space');
+  ctx.fillText(ctrl, 300, 385);
+  if (titleMode === 1) {
+    ctx.fillStyle = '#555';
+    ctx.font = '11px Courier New';
+    ctx.fillText(lang === 'ja' ? '(2Pでは難易度は使われません)' : '(difficulty is not used in 2P)', 300, 360);
+  }
+
   ctx.fillStyle = '#555';
   ctx.font = '13px Courier New';
   const hint = lang === 'ja'
     ? '↑↓:モード選択   ←→:難易度   Space:スタート'
     : '↑↓: Mode   ←→: Difficulty   Space: Start';
   ctx.fillText(hint, 300, 418);
+  ctx.fillStyle = '#666';
+  ctx.font = '11px Courier New';
+  ctx.fillText(lang === 'ja' ? '(画面タップでも選択できます)' : '(or tap / click the options)', 300, 436);
+}
+
+// Title / game-over pointer input (mouse click or tap on the canvas).
+// Canvas may be CSS-scaled, so convert to the 600x450 logical space.
+function canvasPoint(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * 600 / rect.width,
+    y: (e.clientY - rect.top)  * 450 / rect.height
+  };
+}
+canvas.addEventListener('click', e => {
+  const { x, y } = canvasPoint(e);
+  if (state === STATE.TITLE) {
+    for (let i = 0; i < 2; i++) {
+      const rowY = 185 + i * 48;
+      if (y > rowY - 28 && y < rowY + 14) {
+        if (titleMode === i) titleConfirm();   // tap the selected mode again = start
+        else titleMode = i;
+        return;
+      }
+    }
+    if (y > 312 && y < 350) {
+      if (x < 300) diffIdx = (diffIdx + 2) % 3;
+      else diffIdx = (diffIdx + 1) % 3;
+    }
+    return;
+  }
+  if (state === STATE.GAME_OVER) gameOverToTitle();
+});
+
+function gameOverToTitle() {
+  if (state !== STATE.GAME_OVER) return;
+  if (frameCount - gameOverFrame < 45) return;   // ignore input right at match end
+  state = STATE.TITLE;
+  SND.startBGM('title');
 }
 
 const titleJust = {};
@@ -356,10 +497,10 @@ const _titleNavPrev = {};
 window.addEventListener('keydown', e => {
   if (state === STATE.TITLE && !_titleNavPrev[e.code]) {
     _titleNavPrev[e.code] = true;
-    if (e.code === 'ArrowUp')    titleMode = (titleMode + 1) % 2;
-    if (e.code === 'ArrowDown')  titleMode = (titleMode + 1) % 2;
-    if (e.code === 'ArrowLeft')  diffIdx = (diffIdx + 2) % 3;
-    if (e.code === 'ArrowRight') diffIdx = (diffIdx + 1) % 3;
+    if (e.code === 'ArrowUp'   || e.code === 'KeyW') titleMode = (titleMode + 1) % 2;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') titleMode = (titleMode + 1) % 2;
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') diffIdx = (diffIdx + 2) % 3;
+    if (e.code === 'ArrowRight'|| e.code === 'KeyD') diffIdx = (diffIdx + 1) % 3;
   }
 });
 window.addEventListener('keyup', e => { delete _titleNavPrev[e.code]; });
@@ -373,9 +514,9 @@ function startMatch() {
   SND.startBGM('tennis');
   score = { pts:[0,0], games:[0,0], sets:[0,0], server:0, deuce:false, advantage:-1 };
   matchWinner = -1;
-  ratingShown = false;
-  ratingDone = false;
   pointInGame = 0;
+  p1ChargeStart = -1; p2ChargeStart = -1;
+  document.body.classList.toggle('two-p', mode2p);
   startServe();
 }
 
@@ -405,10 +546,10 @@ function startServe() {
 
   if (score.server === 0) {
     ball = { cx: p1StartCx + 0.04, cz: 0.0, yh: 0.05, vcx:0, vcz:0, vcy:0, active:false };
-    msg = T('yourServe');
+    msg = mode2p ? T('p1Serve') : T('yourServe');
   } else {
     ball = { cx: cpuStartCx, cz: 1.0, yh: 0.05, vcx:0, vcz:0, vcy:0, active:false };
-    msg = T('cpuServe');
+    msg = mode2p ? T('p2Serve') : T('cpuServe');
   }
   msgTimer = 90;
   state = STATE.SERVING;
@@ -614,8 +755,10 @@ function drawHUD() {
   ctx.font = '11px Courier New';
   ctx.textAlign = 'center';
   const holdHint = lang === 'ja' ? '(長押し=強打)' : '(hold=power)';
-  let hintLine = T('move') + '   ' + T('swing') + ' ' + holdHint;
-  if (state === STATE.SERVING && score.server === 0) {
+  let hintLine = mode2p
+    ? (lang === 'ja' ? 'P1: WASD+F   P2: 矢印+Space ' : 'P1: WASD+F   P2: Arrows+Space ') + holdHint
+    : T('move') + '   ' + T('swing') + ' ' + holdHint;
+  if (state === STATE.SERVING && (score.server === 0 || mode2p)) {
     const serveNum = faultCount === 0
       ? (lang === 'ja' ? '【ファーストサーブ】' : '【1st Serve】')
       : (lang === 'ja' ? '【セカンドサーブ】' : '【2nd Serve】');
@@ -623,22 +766,10 @@ function drawHUD() {
   }
   ctx.fillText(hintLine, 300, 42);
 
-  // Charge meter (under player)
-  const activeCharge = mode2p ? -1 : p1ChargeStart;
-  if (activeCharge >= 0 && (state === STATE.SERVING || state === STATE.RALLY)) {
-    const charge = Math.min((frameCount - activeCharge) / 60, 1.0);
-    const pPos = courtToScreen(player.cx, player.cz);
-    const barW = 60, barH = 7;
-    const bx = pPos.x - barW/2, by = pPos.y + 18;
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
-    // Color: green → yellow → red
-    const r = Math.floor(charge * 255), g = Math.floor((1 - charge) * 180 + 75);
-    ctx.fillStyle = `rgb(${r},${g},0)`;
-    ctx.fillRect(bx, by, barW * charge, barH);
-    ctx.strokeStyle = '#888';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(bx, by, barW, barH);
+  // Charge meters (under each human player)
+  if (state === STATE.SERVING || state === STATE.RALLY) {
+    drawChargeMeter(p1ChargeStart, player, 1.0);
+    if (mode2p) drawChargeMeter(p2ChargeStart, player2, 0.65);
   }
 
   // Message overlay
@@ -650,6 +781,25 @@ function drawHUD() {
     ctx.shadowBlur = 8;
     ctx.fillText(msg, 300, 245);
     ctx.shadowBlur = 0;
+  }
+}
+
+function drawChargeMeter(start, who, s) {
+  if (start < 0) return;
+  {
+    const charge = Math.min((frameCount - start) / 60, 1.0);
+    const pPos = courtToScreen(who.cx, who.cz);
+    const barW = 60 * s, barH = 7 * s;
+    const bx = pPos.x - barW/2, by = pPos.y + 18 * s;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+    // Color: green → yellow → red
+    const r = Math.floor(charge * 255), g = Math.floor((1 - charge) * 180 + 75);
+    ctx.fillStyle = `rgb(${r},${g},0)`;
+    ctx.fillRect(bx, by, barW * charge, barH);
+    ctx.strokeStyle = '#888';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx, by, barW, barH);
   }
 }
 
@@ -676,6 +826,10 @@ function updateBall() {
       ball.vcy = 0;
       if (ballBounces >= 1) {
         endPoint(1 - (ball.cz < 0.5 ? 0 : 1), '');
+      } else {
+        // Safety: a ball that dies on the ground without a counted bounce
+        // would otherwise slide forever — the last hitter loses the point.
+        endPoint(lastHitBy === 0 ? 1 : 0, '');
       }
       return;
     }
@@ -799,6 +953,7 @@ function serveFault() {
     } else {
       const cpuStartCx = side === 'deuce' ? -0.45 : 0.45;
       cpu.cx = cpuStartCx;
+      if (mode2p) { player2.cx = cpuStartCx; player2.cz = 1.0; }
       ball = { cx: cpu.cx, cz: 1.0, yh: 0.05, vcx:0, vcz:0, vcy:0, active:false };
       cpuServeScheduled = false;
     }
@@ -910,48 +1065,42 @@ function updateCPU() {
 }
 
 // ── Player Input ──────────────────────────────────────────────────────────
-let spaceJustReleased = false; // for game-over restart (no-charge context)
 window.addEventListener('keyup', e => {
-  if (e.code === 'Space' && state === STATE.GAME_OVER) spaceJustReleased = true;
-  if (e.code === 'Space' && state === STATE.TITLE) spaceJustReleased = true;
+  if ((e.code === 'Space' || e.code === 'Enter') && state === STATE.GAME_OVER) gameOverToTitle();
 });
 
 function updatePlayer() {
   const spd = 0.018;  // faster player movement
 
   if (state === STATE.SERVING || state === STATE.RALLY) {
-    if (!mode2p) {
-      const side = getServeSide();
-      // During serve: player locked to baseline (cz=0), only their serve half
-      if (state === STATE.SERVING && score.server === 0) {
-        if (keys['ArrowLeft'])  player.cx = Math.max(player.cx - spd, side === 'ad' ? -0.9 : 0.0);
-        if (keys['ArrowRight']) player.cx = Math.min(player.cx + spd, side === 'deuce' ? 0.9 : 0.0);
-        player.cz = 0.0; // always locked to baseline during serve
+    const side = getServeSide();
+    // P1 (near). During own serve: locked to baseline (cz=0), only their serve half
+    if (state === STATE.SERVING && score.server === 0) {
+      if (dirHeld(1, 'L')) player.cx = Math.max(player.cx - spd, side === 'ad' ? -0.9 : 0.0);
+      if (dirHeld(1, 'R')) player.cx = Math.min(player.cx + spd, side === 'deuce' ? 0.9 : 0.0);
+      player.cz = 0.0; // always locked to baseline during serve
+    } else {
+      if (dirHeld(1, 'L')) player.cx = Math.max(player.cx - spd, -1.5);
+      if (dirHeld(1, 'R')) player.cx = Math.min(player.cx + spd,  1.5);
+      if (dirHeld(1, 'U')) player.cz = Math.min(player.cz + spd,  0.38);
+      if (dirHeld(1, 'D')) player.cz = Math.max(player.cz - spd, -0.50);
+    }
+    // P2 (far, local 2P). Screen-relative: Left = screen left, Up = away from the net.
+    if (mode2p) {
+      if (state === STATE.SERVING && score.server === 1) {
+        // Server half from the far baseline: deuce = cx<0, ad = cx>0
+        if (dirHeld(2, 'L')) player2.cx = Math.max(player2.cx - spd, side === 'deuce' ? -0.9 : 0.0);
+        if (dirHeld(2, 'R')) player2.cx = Math.min(player2.cx + spd, side === 'ad' ? 0.9 : 0.0);
+        player2.cz = 1.0;
       } else {
-        if (keys['ArrowLeft'])  player.cx = Math.max(player.cx - spd, -1.5);
-        if (keys['ArrowRight']) player.cx = Math.min(player.cx + spd,  1.5);
-        if (keys['ArrowUp'])    player.cz = Math.min(player.cz + spd,  0.38);
-        if (keys['ArrowDown'])  player.cz = Math.max(player.cz - spd, -0.50);
+        if (dirHeld(2, 'L')) player2.cx = Math.max(player2.cx - spd, -1.5);
+        if (dirHeld(2, 'R')) player2.cx = Math.min(player2.cx + spd,  1.5);
+        if (dirHeld(2, 'D')) player2.cz = Math.max(player2.cz - spd,  0.62);
+        if (dirHeld(2, 'U')) player2.cz = Math.min(player2.cz + spd,  1.08);
       }
     }
-    if (mode2p) {
-      if (keys['KeyA']) player.cx = Math.max(player.cx - spd, -1.5);
-      if (keys['KeyD']) player.cx = Math.min(player.cx + spd,  1.5);
-      if (keys['KeyW']) player.cz = Math.min(player.cz + spd,  0.38);
-      if (keys['KeyS']) player.cz = Math.max(player.cz - spd, -0.50);
-      if (keys['ArrowLeft'])  player2.cx = Math.min(player2.cx + spd, 1.5);
-      if (keys['ArrowRight']) player2.cx = Math.max(player2.cx - spd, -1.5);
-      if (keys['ArrowUp'])    player2.cz = Math.max(player2.cz - spd, 0.62);
-      if (keys['ArrowDown'])  player2.cz = Math.min(player2.cz + spd, 1.0);
-    }
   }
-
-  // Actions are handled in keyup listeners (charge system)
-  // Game over / title restart
-  if (spaceJustReleased) {
-    spaceJustReleased = false;
-    if (state === STATE.GAME_OVER) state = STATE.TITLE;
-  }
+  // Actions are handled in keyup / touchend listeners (charge system)
 }
 
 function handleP1Action(charge) {
@@ -973,7 +1122,7 @@ function handleP1Action(charge) {
     const targetCx = side === 'deuce' ? -0.35 : 0.35;
     const airFrames = Math.round(2 * ball.vcy / 0.00025); // dynamic based on vcy
     // Aim variation: ←→ key shifts target ±0.20
-    const aimShift = keys['ArrowLeft'] ? -0.20 : keys['ArrowRight'] ? 0.20 : 0;
+    const aimShift = dirHeld(1, 'L') ? -0.20 : dirHeld(1, 'R') ? 0.20 : 0;
     ball.vcx = (targetCx + aimShift - ball.cx) / airFrames + (Math.random() - 0.5) * 0.0008;
     ball.active = true;
     serveInFlight = true;
@@ -1001,14 +1150,14 @@ function handleP1Action(charge) {
 
       // Direction from movement keys
       let vcx = (Math.random() - 0.5) * 0.0015;
-      if (keys['ArrowLeft'])  vcx = -0.005 * power;
-      if (keys['ArrowRight']) vcx = +0.005 * power;
+      if (dirHeld(1, 'L'))  vcx = -0.005 * power;
+      if (dirHeld(1, 'R')) vcx = +0.005 * power;
 
       // Depth: charge raises vcz (more pace); full charge = flat low trajectory
       let vcz = 0.006 + charge * 0.006;             // 0.006(tap) → 0.012(full)
-      if (keys['ArrowUp'])   vcz = 0.009 + charge * 0.006;  // deep shot
-      if (keys['ArrowDown']) vcz = 0.003 + charge * 0.002;  // drop shot stays short
-      vcz *= (keys['ArrowUp'] || keys['ArrowDown']) ? 1.0 : power / 1.3; // directional shots use raw vcz
+      if (dirHeld(1, 'U'))   vcz = 0.009 + charge * 0.006;  // deep shot
+      if (dirHeld(1, 'D')) vcz = 0.003 + charge * 0.002;  // drop shot stays short
+      vcz *= (dirHeld(1, 'U') || dirHeld(1, 'D')) ? 1.0 : power / 1.3; // directional shots use raw vcz
 
       ball.vcx = vcx;
       ball.vcz = vcz;
@@ -1023,12 +1172,18 @@ function handleP2Action(charge) {
   const power = 0.80 + charge * 0.50;
 
   if (state === STATE.SERVING && score.server === 1) {
+    // Mirror of the P1 / CPU serve: diagonal into P1's service box
+    // (deuce → near-right box cx>0, ad → near-left box cx<0, cz 0.25..0.5).
+    const side = getServeSide();
     ball.cx  = player2.cx;
     ball.cz  = 1.0;
     ball.yh  = 0.06;
-    ball.vcz = -0.006;
-    ball.vcy = +0.015;
-    ball.vcx = (Math.random() - 0.5) * 0.005;
+    ball.vcz = -(0.007 + charge * 0.002);
+    ball.vcy = 0.012 - charge * 0.003;
+    const targetCx = side === 'deuce' ? 0.35 : -0.35;
+    const airFrames = Math.round(2 * ball.vcy / 0.00025);
+    const aimShift = dirHeld(2, 'L') ? -0.20 : dirHeld(2, 'R') ? 0.20 : 0;
+    ball.vcx = (targetCx + aimShift - ball.cx) / airFrames + (Math.random() - 0.5) * 0.0008;
     ball.active = true;
     lastHitBy = 1;
     serveInFlight = true;
@@ -1037,6 +1192,7 @@ function handleP2Action(charge) {
     p2Swing = 8;
     state = STATE.RALLY;
     msg = '';
+    SND.sfx.serve();
     return;
   }
   if (state === STATE.RALLY) {
@@ -1044,21 +1200,26 @@ function handleP2Action(charge) {
     const bPos  = ballToScreen(ball.cx, ball.cz, ball.yh);
     const dist  = Math.hypot(p2Pos.x - bPos.x, p2Pos.y - bPos.y);
 
-    if (ball.cz > 0.55 && dist < 90 && ball.yh < 0.18 && lastHitBy !== 1) {
+    if (ball.cz > 0.52 && ball.cz < 1.45 && dist < 95 && ball.yh < 0.20 && lastHitBy !== 1) {
       p2Swing = 8;
       lastHitBy = 1;
+      SND.sfx.hit();
+      serveInFlight = false;
       ballBounces = 0;
       lastBounceSide = -1;
 
+      // Screen-relative aim: Left = toward screen left, Down (toward P1) = deep, Up = short
       let vcx = (Math.random() - 0.5) * 0.0015;
-      if (keys['ArrowLeft'])  vcx = +0.005 * power;
-      if (keys['ArrowRight']) vcx = -0.005 * power;
-      let vcz = -(0.006 + charge * 0.006);
-      if (keys['ArrowUp'])   vcz = -(0.009 + charge * 0.006);
-      if (keys['ArrowDown']) vcz = -(0.003 + charge * 0.002);
+      if (dirHeld(2, 'L')) vcx = -0.005 * power;
+      if (dirHeld(2, 'R')) vcx = +0.005 * power;
+      const deep = dirHeld(2, 'D'), drop = dirHeld(2, 'U');
+      let vcz = 0.006 + charge * 0.006;
+      if (deep) vcz = 0.009 + charge * 0.006;
+      if (drop) vcz = 0.003 + charge * 0.002;
+      vcz *= (deep || drop) ? 1.0 : power / 1.3;
 
       ball.vcx = vcx;
-      ball.vcz = vcz;
+      ball.vcz = -vcz;
       ball.vcy = 0.013 - charge * 0.006;
     }
   }
@@ -1082,83 +1243,16 @@ function drawGameOver() {
 
   ctx.font = '18px Courier New';
   ctx.fillStyle = '#aaa';
-  ctx.fillText(score.sets[0] + ' - ' + score.sets[1], 300, 235);
+  ctx.fillText(lastSets[0] + ' - ' + lastSets[1], 300, 235);
 
-  ctx.fillStyle = '#555';
+  ctx.fillStyle = '#888';
   ctx.font = '15px Courier New';
-  ctx.fillText(T('playAgain'), 300, 285);
+  const again = lang === 'ja' ? 'もう一度：Space / 画面タップ' : 'Play Again: Space / tap';
+  ctx.fillText(again, 300, 285);
 
-  // Rating
-  if (!ratingDone) {
-    ctx.font = '15px Courier New';
-    ctx.fillStyle = '#aaa';
-    ctx.fillText(T('rating'), 300, 320);
-    for (let i = 0; i < 5; i++) {
-      ctx.font = '32px Courier New';
-      ctx.fillStyle = (i < ratingHover) ? '#ffee00' : '#444';
-      ctx.fillText('★', 185 + i * 46 + 10, 358);
-    }
-  } else {
-    for (let i = 0; i < 5; i++) {
-      ctx.font = '32px Courier New';
-      ctx.fillStyle = (i < ratingStars) ? '#ffee00' : '#444';
-      ctx.fillText('★', 185 + i * 46 + 10, 358);
-    }
-    ctx.fillStyle = '#0f0';
-    ctx.font = '16px Courier New';
-    ctx.fillText(T('ratingThanks'), 300, 395);
-  }
-}
-
-// ── Rating Mouse ──────────────────────────────────────────────────────────
-canvas.addEventListener('mousemove', e => {
-  if (state !== STATE.GAME_OVER || ratingDone) return;
-  const rect = canvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left;
-  const my = e.clientY - rect.top;
-  ratingHover = 0;
-  if (my >= 325 && my <= 370) {
-    for (let i = 0; i < 5; i++) {
-      if (mx >= 185 + i * 46 && mx < 185 + (i + 1) * 46) {
-        ratingHover = i + 1;
-        break;
-      }
-    }
-  }
-});
-
-canvas.addEventListener('click', e => {
-  if (state !== STATE.GAME_OVER || ratingDone) return;
-  const rect = canvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left;
-  const my = e.clientY - rect.top;
-  if (my >= 325 && my <= 370) {
-    for (let i = 0; i < 5; i++) {
-      if (mx >= 185 + i * 46 && mx < 185 + (i + 1) * 46) {
-        ratingStars = i + 1;
-        ratingDone = true;
-        submitRating(ratingStars);
-        break;
-      }
-    }
-  }
-});
-
-// ── Supabase Rating ───────────────────────────────────────────────────────
-const SB_URL = ARCADE_SB.url;
-const SB_KEY = ARCADE_SB.key;
-async function submitRating(stars) {
-  try {
-    await fetch(`${SB_URL}/rest/v1/ratings`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': SB_KEY,
-        'Authorization': `Bearer ${SB_KEY}`
-      },
-      body: JSON.stringify({ game: 'tennis', rating: stars })
-    });
-  } catch(e) { /* silent */ }
+  ctx.fillStyle = '#00d4aa';
+  ctx.font = '13px Courier New';
+  ctx.fillText(T('rateHint'), 300, 330);
 }
 
 // ── Main Loop ─────────────────────────────────────────────────────────────
@@ -1178,7 +1272,6 @@ function loop() {
 
   if (state === STATE.GAME_OVER) {
     drawGameOver();
-    updatePlayer(); // for Space to restart
     return;
   }
 
@@ -1198,7 +1291,12 @@ function loop() {
       ball.cz = 0.0;
       ball.yh = 0.05;
       player.cz = 0.0;  // keep player locked to baseline
-    } else if (!mode2p) {
+    } else if (mode2p) {
+      player2.cz = 1.0; // P2 serves from the far baseline
+      ball.cx = player2.cx;
+      ball.cz = 1.0;
+      ball.yh = 0.05;
+    } else {
       cpu.cz = 1.0;     // CPU stays at baseline while serving
       ball.cx = cpu.cx;
       ball.cz = 1.0;
@@ -1239,58 +1337,57 @@ function loop() {
 loop();
 
 // ── Mobile Touch Controls ─────────────────────────────────────────────────
+// Each pad (P1 always, P2 only in local 2P) writes virtual keys 'T<p><dir>'
+// which dirHeld() reads. HIT: touchstart = begin charge, touchend = fire.
 (function() {
-  const map = {
-    'm-up':    'ArrowUp',
-    'm-down':  'ArrowDown',
-    'm-left':  'ArrowLeft',
-    'm-right': 'ArrowRight',
-  };
-
-  function press(code) { keys[code] = true; }
-  function release(code) { keys[code] = false; }
-
-  Object.entries(map).forEach(([id, code]) => {
-    const el = document.getElementById(id);
-    el.addEventListener('touchstart', e => { e.preventDefault(); press(code); }, {passive:false});
-    el.addEventListener('touchend',   e => { e.preventDefault(); release(code); }, {passive:false});
-    el.addEventListener('touchcancel',e => { e.preventDefault(); release(code); }, {passive:false});
+  const hitBtns = [];
+  document.querySelectorAll('#mobile-controls .m-pad').forEach(pad => {
+    const p = +pad.dataset.p;
+    pad.querySelectorAll('.m-btn').forEach(el => {
+      const k = el.dataset.k;
+      if (k === 'HIT') {
+        hitBtns.push({ el, p });
+        el.addEventListener('touchstart', e => {
+          e.preventDefault();
+          if (state === STATE.TITLE) { titleConfirm(); return; }
+          chargeStart(p);
+        }, {passive:false});
+        el.addEventListener('touchend', e => {
+          e.preventDefault();
+          if (state === STATE.GAME_OVER) { gameOverToTitle(); return; }
+          chargeRelease(p);
+        }, {passive:false});
+        el.addEventListener('touchcancel', e => {
+          e.preventDefault();
+          if (p === 1) p1ChargeStart = -1; else p2ChargeStart = -1;
+        }, {passive:false});
+        return;
+      }
+      const code = 'T' + p + k;
+      el.addEventListener('touchstart', e => { e.preventDefault(); keys[code] = true; }, {passive:false});
+      el.addEventListener('touchend',   e => { e.preventDefault(); keys[code] = false; }, {passive:false});
+      el.addEventListener('touchcancel',e => { e.preventDefault(); keys[code] = false; }, {passive:false});
+    });
   });
 
-  // HIT button: touchstart = begin charge, touchend = release & fire
-  const hitBtn = document.getElementById('m-hit');
-  hitBtn.addEventListener('touchstart', e => {
-    e.preventDefault();
-    const inPlay = state === STATE.SERVING || state === STATE.RALLY;
-    if (inPlay && p1ChargeStart < 0) p1ChargeStart = frameCount;
-    // Title screen: confirm selection
-    if (state === STATE.TITLE) titleConfirm();
-  }, {passive:false});
-  hitBtn.addEventListener('touchend', e => {
-    e.preventDefault();
-    if (state === STATE.GAME_OVER) { state = STATE.TITLE; return; }
-    if (p1ChargeStart >= 0) {
-      const charge = Math.min((frameCount - p1ChargeStart) / 60, 1.0);
-      p1ChargeStart = -1;
-      handleP1Action(charge);
-    }
-  }, {passive:false});
-  hitBtn.addEventListener('touchcancel', e => {
-    e.preventDefault();
-    p1ChargeStart = -1;
-  }, {passive:false});
+  // Title-screen helpers for the P1 pad: arrows change mode / difficulty.
+  const nav = { U: () => { titleMode = (titleMode + 1) % 2; }, D: () => { titleMode = (titleMode + 1) % 2; },
+                L: () => { diffIdx = (diffIdx + 2) % 3; },   R: () => { diffIdx = (diffIdx + 1) % 3; } };
+  document.querySelectorAll('#mobile-controls .m-pad.p1 .m-btn').forEach(el => {
+    const f = nav[el.dataset.k];
+    if (f) el.addEventListener('touchstart', () => { if (state === STATE.TITLE) f(); });
+  });
 
   // Show hit button label based on state
-  const origLoop = loop;
   function updateHitLabel() {
     const lbl = state === STATE.TITLE ? 'START' :
-                state === STATE.GAME_OVER ? 'AGAIN' :
-                state === STATE.SERVING ? (lang==='ja'?'サーブ':'SERVE') :
-                (lang==='ja'?'HIT':'HIT');
-    hitBtn.textContent = lbl;
+                state === STATE.GAME_OVER ? 'AGAIN' : '';
+    hitBtns.forEach(({ el, p }) => {
+      let t = lbl;
+      if (!t) t = (state === STATE.SERVING && score.server === p - 1) ? (lang === 'ja' ? 'サーブ' : 'SERVE') : 'HIT';
+      if (el.textContent !== t) el.textContent = t;
+    });
   }
-  // Patch into animation frame
-  const _loop = window.requestAnimationFrame;
   setInterval(updateHitLabel, 200);
 })();
 </script>
@@ -1305,6 +1402,12 @@ loop();
   document.addEventListener('click', _init, { once: true });
   document.addEventListener('keydown', _init, { once: true });
   document.addEventListener('touchstart', _init, { once: true });
+  // After clicking a toolbar button (lang / rules / rate / sound), drop focus so
+  // the next Space / Enter swings the racket instead of re-pressing that button.
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#gk-bar button, #snd-btns button');
+    if (b) setTimeout(() => b.blur(), 0);
+  });
 })();
 </script>
 <script src="../../nav.js"></script>

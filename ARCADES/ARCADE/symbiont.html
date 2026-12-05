@@ -7,7 +7,6 @@
   <title>SYMBIONT</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    #lang-btn { position: fixed; top: 14px; left: 14px; background: rgba(0,0,0,0.7); border: 1px solid #444; border-radius: 6px; color: #888; font-family: 'Courier New', monospace; font-size: .72rem; padding: 5px 10px; cursor: pointer; z-index: 100; }
     body {
       background: #111;
       display: flex;
@@ -15,14 +14,16 @@
       align-items: center;
       justify-content: flex-start;
       min-height: 100vh;
-      padding: 12px 10px;
+      padding: 46px 10px 120px; /* 上: 右上の← ARCADE / 下: 右下固定のGAMEKIT・サウンドボタン用の余白 */
+      overflow-x: hidden;
       font-family: 'Courier New', monospace;
       color: #eee;
       user-select: none;
     }
-    #ui { display: flex; gap: 30px; align-items: center; margin-bottom: 8px; font-size: 0.9rem; }
+    #ui { display: flex; gap: 18px; align-items: center; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 0.9rem; max-width: 100%; }
+    #ui .best { color: #666; font-size: 0.78rem; }
     #healthbar-wrap {
-      width: 160px; height: 12px; background: #333;
+      width: 140px; height: 12px; background: #333;
       border-radius: 6px; overflow: hidden; border: 1px solid #555;
     }
     #healthbar {
@@ -30,39 +31,20 @@
       background: linear-gradient(90deg, #00e5a0, #00aaff);
       transition: width 0.1s; border-radius: 6px;
     }
-    #canvas-wrap { position: relative; touch-action: none; }
-    canvas { display: block; border: 1px solid #333; }
+    #canvas-wrap { position: relative; touch-action: none; -webkit-tap-highlight-color: transparent; }
+    canvas { display: block; border: 1px solid #333; cursor: pointer; }
     #overlay {
       position: absolute; inset: 0;
       display: flex; flex-direction: column;
       align-items: center; justify-content: center;
-      gap: 12px; pointer-events: none;
+      gap: 12px; pointer-events: none; padding: 0 12px;
+      background: rgba(10,10,20,0.45);
     }
     #overlay h2 { font-size: 1.8rem; letter-spacing: 6px; }
     #overlay p { font-size: 0.8rem; color: #aaa; line-height: 1.9; text-align: center; }
     #overlay .hint { font-size: 0.7rem; color: #555; }
     .light-color { color: #ffe066; }
     .dark-color  { color: #aa88ff; }
-
-    /* ヘルプ */
-    #help-toggle {
-      position: fixed; top: 14px; right: 14px;
-      background: #1e1e2e; border: 1px solid #444; border-radius: 6px;
-      color: #888; font-family: 'Courier New', monospace; font-size: 0.72rem;
-      padding: 5px 10px; cursor: pointer; letter-spacing: 1px; z-index: 10;
-    }
-    #help-toggle:hover { color: #ccc; border-color: #666; }
-    #help-panel {
-      display: none; position: fixed; top: 44px; right: 14px;
-      background: #13131f; border: 1px solid #333; border-radius: 8px;
-      padding: 14px 16px; z-index: 10; min-width: 220px;
-    }
-    #help-panel.open { display: block; }
-    .hp-title { font-size: 0.6rem; letter-spacing: 3px; color: #555; margin-bottom: 10px; }
-    .hp-row { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; font-size: 0.72rem; }
-    .hkey { display: inline-block; background: #1e1e2e; border: 1px solid #444; border-radius: 3px; padding: 1px 5px; font-size: 0.68rem; color: #ccc; }
-    .hp-sep { border: none; border-top: 1px solid #222; margin: 8px 0; }
-    .hp-note { font-size: 0.65rem; color: #444; line-height: 1.7; }
 
     /* グローバルベスト・リーダーボード */
     #global-section {
@@ -111,59 +93,28 @@
     #btn-skip-score { background: #1e1e2e; color: #555; }
     #btn-submit-score:hover { opacity: 0.85; }
     #btn-skip-score:hover { color: #888; }
+    .dialog-btn:disabled { opacity: 0.5; cursor: default; }
 
-    /* 評価・コメント */
-    #rating-section {
-      margin-top: 16px; width: 100%; max-width: 580px;
-      border-top: 1px solid #222; padding-top: 14px;
-    }
-    #rating-toggle { cursor: pointer; font-size: 0.8rem; color: #555; letter-spacing: 2px; text-align: center; padding: 6px; }
-    #rating-toggle:hover { color: #ffe066; }
-    #rating-form { display: none; margin-top: 12px; }
-    #rating-form.open { display: block; }
-    #star-input { display: flex; gap: 6px; justify-content: center; margin-bottom: 10px; }
-    .star { font-size: 1.8rem; cursor: pointer; color: #333; transition: color 0.1s; -webkit-tap-highlight-color: transparent; }
-    .star.active { color: #ffd700; }
-    #comment-input {
-      width: 100%; background: #0d0d1a; border: 1px solid #333; border-radius: 6px;
-      color: #ccc; font-family: 'Courier New', monospace; font-size: 0.78rem;
-      padding: 8px 10px; resize: vertical; min-height: 60px; margin-bottom: 10px;
-    }
-    #submit-rating {
-      display: block; width: 100%; padding: 9px;
-      background: linear-gradient(135deg, #ffe066, #aa88ff);
-      border: none; border-radius: 6px; color: #000;
-      font-family: 'Courier New', monospace; font-size: 0.8rem;
-      letter-spacing: 2px; cursor: pointer; font-weight: bold;
-    }
-    #submit-rating:hover { opacity: 0.85; }
-    #ratings-list { margin-top: 14px; }
-    .rating-item { border-top: 1px solid #1a1a2a; padding: 10px 0; font-size: 0.75rem; }
-    .rating-stars { color: #ffd700; font-size: 0.9rem; }
-    .rating-date { color: #444; margin-left: 8px; font-size: 0.65rem; }
-    .rating-comment { color: #777; margin-top: 4px; line-height: 1.5; }
-    .no-ratings { color: #333; text-align: center; font-size: 0.72rem; padding: 8px 0; }
-    .avg-display { text-align: center; font-size: 0.8rem; color: #666; margin-bottom: 6px; }
-    .avg-display span { color: #ffd700; font-size: 1rem; }
-
+    #rating-slot { margin-top: 16px; width: 100%; max-width: 580px; }
+    .lb-name small { color: #444; }
     .back { display: block; margin-top: 14px; margin-bottom: 8px; font-size: 0.75rem; color: #444; text-decoration: none; letter-spacing: 2px; text-align: center; }
     .back:hover { color: #888; }
   </style>
 <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
+<script src="../../gamekit.js"></script>
 </head>
 <body>
-<button id="lang-btn">EN</button>
-
 <div id="ui">
   <span><span id="lbl-score">スコア:</span> <strong id="score">0</strong></span>
   <div id="healthbar-wrap"><div id="healthbar"></div></div>
   <span><span id="lbl-hp">HP:</span> <strong id="hp">100</strong></span>
+  <span class="best"><span id="lbl-best">ベスト:</span> <span id="best">0</span></span>
 </div>
 <div id="canvas-wrap">
   <canvas id="c"></canvas>
   <div id="overlay">
-    <h2>SYMBIONT</h2>
+    <h2 id="ov-title">SYMBIONT</h2>
     <p id="overlay-controls"></p>
     <p class="hint" id="overlay-hint">スペースキー または 画面タップでスタート</p>
   </div>
@@ -190,56 +141,10 @@
   </div>
 </div>
 
-<!-- 評価 -->
-<div id="rating-section">
-  <div class="avg-display" id="avg-display"></div>
-  <div id="rating-toggle">★ <span id="lbl-rate">このゲームを評価する</span></div>
-  <div id="rating-form">
-    <div id="star-input">
-      <span class="star" data-v="1">★</span>
-      <span class="star" data-v="2">★</span>
-      <span class="star" data-v="3">★</span>
-      <span class="star" data-v="4">★</span>
-      <span class="star" data-v="5">★</span>
-    </div>
-    <textarea id="comment-input" placeholder="コメントを入力（任意）..."></textarea>
-    <button id="submit-rating">送信</button>
-
-  </div>
-  <div id="ratings-list"></div>
-</div>
+<!-- 評価（GAMEKIT） -->
+<div id="rating-slot"></div>
 
 <a href="arcade.html" class="back">← ARCADE</a>
-
-<button id="help-toggle">? 操作方法</button>
-<div id="help-panel">
-  <div class="hp-title">CONTROLS — PC</div>
-  <div class="hp-row">
-    <span><span class="hkey">W</span><span class="hkey">A</span><span class="hkey">S</span><span class="hkey">D</span></span>
-    <span id="hp-light" style="color:#ffe066;font-size:0.72rem">光の生命体（上）</span>
-  </div>
-  <div class="hp-row">
-    <span><span class="hkey">↑</span><span class="hkey">↓</span><span class="hkey">←</span><span class="hkey">→</span></span>
-    <span id="hp-dark" style="color:#aa88ff;font-size:0.72rem">闇の生命体（下）</span>
-  </div>
-  <div class="hp-row">
-    <span><span class="hkey">Space</span></span>
-    <span id="hp-space" style="color:#666;font-size:0.72rem">スタート</span>
-  </div>
-  <hr class="hp-sep">
-  <div class="hp-title" id="hp-mobile-title">CONTROLS — スマホ</div>
-  <div class="hp-note" id="hp-mobile-note" style="color:#555">
-    上半分をドラッグ → 光の生命体<br>
-    下半分をドラッグ → 闇の生命体
-  </div>
-  <hr class="hp-sep">
-  <div class="hp-note" id="hp-rules">
-    ✨ 光る点を集めるとスコア+10<br>
-    △ 赤い三角が天敵。触れるとHP-8<br>
-    〜 糸が赤く光ると離れすぎのサイン<br>
-    被弾後1秒間は無敵（点滅中）
-  </div>
-</div>
 
 <script>
 // ============================================================
@@ -255,103 +160,151 @@ const GAME = 'symbiont';
 // ── i18n ─────────────────────────────────────────────────────
 const LANG={
   ja:{
-    score:'スコア:',hp:'HP:',gb:'🌐 グローバルベスト:',
-    helpToggle:'? 操作方法',
-    overlayControls:'<span class="light-color">光の生命体</span> → <strong>WASD</strong>（上半分）<br><span class="dark-color">闇の生命体</span> → <strong>矢印キー</strong>（下半分）<br>2体は糸で繋がれている。離れすぎるとダメージ。<br>栄養を集めて天敵を避けろ。',
-    overlayHint:'スペースキー または 画面タップでスタート',
-    hpLight:'光の生命体（上）',hpDark:'闇の生命体（下）',hpSpace:'スタート',
-    hpMobileTitle:'CONTROLS — スマホ',
-    hpMobileNote:'上半分をドラッグ → 光の生命体<br>下半分をドラッグ → 闇の生命体',
-    hpRules:'✨ 光る点を集めるとスコア+10<br>△ 赤い三角が天敵。触れるとHP-8<br>〜 糸が赤く光ると離れすぎのサイン<br>被弾後1秒間は無敵（点滅中）',
-    rateGame:'このゲームを評価する',commentPlaceholder:'コメントを入力（任意）...',
-    submitRating:'送信',noRatings:'まだ評価がありません',loading:'読み込み中...',
-    noScores:'まだ記録がありません',ratingCount:'件の評価',
+    score:'スコア:',hp:'HP:',best:'ベスト:',gb:'🌐 グローバルベスト:',
+    overlayControls:'<span class="light-color">光の生命体</span> → <strong>WASD</strong>（上半分をドラッグ）<br><span class="dark-color">闇の生命体</span> → <strong>矢印キー</strong>（下半分をドラッグ）<br>2体は糸で繋がれている。離れすぎるとダメージ。<br>栄養を集めて天敵を避けろ。',
+    overlayHint:'スペースキー / クリック / タップでスタート',
+    rateGame:'このゲームを評価する',loading:'読み込み中...',lbFail:'ランキングを読み込めませんでした',
+    noScores:'まだ記録がありません',
     dialogReg:'スコアを登録しますか？',namePlaceholder:'プレイヤー名（任意）',
-    submitScore:'登録する',skip:'スキップ',
-    gameOver:'GAME OVER',tapRestart:'タップしてリスタート',
+    submitScore:'登録する',skip:'スキップ',sending:'送信中...',sendFail:'スコアを送信できませんでした',sent:'スコアを登録しました！',
+    gameOver:'GAME OVER',tapRestart:'スペース / クリック / タップでリスタート',newBest:'★ 自己ベスト更新！',
   },
   en:{
-    score:'Score:',hp:'HP:',gb:'🌐 Global Best:',
-    helpToggle:'? Controls',
-    overlayControls:'<span class="light-color">Light Entity</span> → <strong>WASD</strong> (upper half)<br><span class="dark-color">Dark Entity</span> → <strong>Arrow Keys</strong> (lower half)<br>Connected by a thread. Too far apart = damage.<br>Gather nutrients, avoid predators.',
-    overlayHint:'Press Space or Tap to Start',
-    hpLight:'Light Entity (upper)',hpDark:'Dark Entity (lower)',hpSpace:'Start',
-    hpMobileTitle:'CONTROLS — Mobile',
-    hpMobileNote:'Drag upper half → Light Entity<br>Drag lower half → Dark Entity',
-    hpRules:'✨ Collect glowing dots for +10 score<br>△ Red triangles are predators. -8 HP on hit<br>〜 Red thread = too far apart<br>1s invincible after hit (flashing)',
-    rateGame:'Rate this game',commentPlaceholder:'Comment (optional)...',
-    submitRating:'Submit',noRatings:'No ratings yet',loading:'Loading...',
-    noScores:'No scores yet',ratingCount:' ratings',
+    score:'Score:',hp:'HP:',best:'Best:',gb:'🌐 Global Best:',
+    overlayControls:'<span class="light-color">Light Entity</span> → <strong>WASD</strong> (drag upper half)<br><span class="dark-color">Dark Entity</span> → <strong>Arrow Keys</strong> (drag lower half)<br>Connected by a thread. Too far apart = damage.<br>Gather nutrients, avoid predators.',
+    overlayHint:'Press Space, Click or Tap to Start',
+    rateGame:'Rate this game',loading:'Loading...',lbFail:'Could not load the leaderboard',
+    noScores:'No scores yet',
     dialogReg:'Register your score?',namePlaceholder:'Player name (optional)',
-    submitScore:'Submit',skip:'Skip',
-    gameOver:'GAME OVER',tapRestart:'Tap to Restart',
+    submitScore:'Submit',skip:'Skip',sending:'Sending...',sendFail:'Could not submit your score',sent:'Score submitted!',
+    gameOver:'GAME OVER',tapRestart:'Space, Click or Tap to Restart',newBest:'★ New personal best!',
   }
 };
-let lang=localStorage.getItem('lang')||'ja';
+const HELP={
+  ja:'<h3>操作（PC）</h3><table>'+
+     '<tr><td><code>W</code><code>A</code><code>S</code><code>D</code></td><td>光の生命体（上半分）</td></tr>'+
+     '<tr><td><code>↑</code><code>↓</code><code>←</code><code>→</code></td><td>闇の生命体（下半分）</td></tr>'+
+     '<tr><td><code>Space</code></td><td>スタート / リスタート</td></tr></table>'+
+     '<h3>操作（スマホ）</h3><p>上半分をドラッグ → 光の生命体<br>下半分をドラッグ → 闇の生命体<br>2本の指で同時に操作できます。</p>'+
+     '<h3>ルール</h3><ul><li>✨ 光る点を集めるとスコア +10</li><li>△ 赤い三角は天敵。触れると HP -8</li>'+
+     '<li>〜 糸が赤く光ると離れすぎのサイン。そのままだと HP が減り続ける</li><li>被弾後 1 秒間は無敵（点滅中）</li>'+
+     '<li>HP が 0 になるとゲームオーバー。スコアはランキングに登録できます</li></ul>',
+  en:'<h3>Controls (PC)</h3><table>'+
+     '<tr><td><code>W</code><code>A</code><code>S</code><code>D</code></td><td>Light Entity (upper half)</td></tr>'+
+     '<tr><td><code>↑</code><code>↓</code><code>←</code><code>→</code></td><td>Dark Entity (lower half)</td></tr>'+
+     '<tr><td><code>Space</code></td><td>Start / Restart</td></tr></table>'+
+     '<h3>Controls (Mobile)</h3><p>Drag the upper half → Light Entity<br>Drag the lower half → Dark Entity<br>Use two fingers to steer both at once.</p>'+
+     '<h3>Rules</h3><ul><li>✨ Collect glowing dots for +10 score</li><li>△ Red triangles are predators: -8 HP on contact</li>'+
+     '<li>〜 A red thread means you are too far apart; HP drains until you close the gap</li><li>1 s of invincibility after a hit (flashing)</li>'+
+     '<li>The game ends at 0 HP. You can submit your score to the leaderboard</li></ul>'
+};
+let lang=localStorage.getItem('lang')==='en'?'en':'ja';
 function T(k){return(LANG[lang]||LANG.ja)[k]||k;}
 function applyLang(){
-  document.getElementById('lang-btn').textContent=lang==='ja'?'EN':'JA';
   document.documentElement.lang=lang;
   document.getElementById('lbl-score').textContent=T('score');
   document.getElementById('lbl-hp').textContent=T('hp');
+  document.getElementById('lbl-best').textContent=T('best');
   document.getElementById('lbl-gb').textContent=T('gb');
-  document.getElementById('help-toggle').textContent=T('helpToggle');
-  document.getElementById('overlay-controls').innerHTML=T('overlayControls');
-  document.getElementById('overlay-hint').textContent=T('overlayHint');
-  document.getElementById('hp-light').textContent=T('hpLight');
-  document.getElementById('hp-dark').textContent=T('hpDark');
-  document.getElementById('hp-space').textContent=T('hpSpace');
-  document.getElementById('hp-mobile-title').textContent=T('hpMobileTitle');
-  document.getElementById('hp-mobile-note').innerHTML=T('hpMobileNote');
-  document.getElementById('hp-rules').innerHTML=T('hpRules');
-  document.getElementById('lbl-rate').textContent=T('rateGame');
-  document.getElementById('comment-input').placeholder=T('commentPlaceholder');
-  document.getElementById('submit-rating').textContent=T('submitRating');
   document.getElementById('player-name').placeholder=T('namePlaceholder');
-  document.getElementById('btn-submit-score').textContent=T('submitScore');
+  document.getElementById('btn-submit-score').textContent=submitting?T('sending'):T('submitScore');
   document.getElementById('btn-skip-score').textContent=T('skip');
   document.getElementById('dialog-reg-msg').textContent=T('dialogReg');
+  renderOverlay();
+  renderLeaderboard();
 }
-document.getElementById('lang-btn').addEventListener('click',()=>{
-  lang=lang==='ja'?'en':'ja';localStorage.setItem('lang',lang);applyLang();
-});
+if(window.GAMEKIT){
+  GAMEKIT.langButton(l=>{lang=l;applyLang();});
+  GAMEKIT.help(HELP,{title:{ja:'遊び方',en:'How to play'}});
+  GAMEKIT.rating(GAME,{mount:'#rating-slot'});
+}
+function toast(msg){ if(window.GAMEKIT) GAMEKIT.toast(msg); }
+function sfx(name){ try{ if(window.SND&&SND.sfx&&SND.sfx[name]) SND.sfx[name](); }catch(_){} }
+
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 let W, H, MID;
 
 function resizeCanvas() {
-  const maxW = Math.min(window.innerWidth - 20, 560);
-  W = maxW; H = maxW;
+  // 横幅と高さ（上部UI・下部ボタン分を除く）の両方に収まる正方形
+  const byW = window.innerWidth - 20;
+  const byH = window.innerHeight - 170;
+  const prevW = W;
+  W = Math.floor(Math.max(200, Math.min(byW, Math.max(byH, 300), 560))); H = W;
   MID = H / 2;
   canvas.width = W; canvas.height = H;
+  if (prevW && prevW !== W) {
+    // サイズ変更時は全オブジェクトを新しい座標系へ拡大縮小（プレイ中に画面外へ出ないように）
+    const k = W / prevW;
+    const sc = o => { o.x *= k; o.y *= k; };
+    [light, dark, ...nutrients, ...predators, ...particles].forEach(sc);
+    light.trail.forEach(sc); dark.trail.forEach(sc);
+    for (const j of Object.values(joys)) { j.startX*=k; j.startY*=k; j.curX*=k; j.curY*=k; }
+  }
 }
-resizeCanvas();
-window.addEventListener('resize', resizeCanvas);
 
 let state = 'idle';
 let score = 0, hp = 100;
 let nutrients = [], predators = [], particles = [];
 let frameCount = 0;
 let invincible = 0;
-
-const keys = {};
-document.addEventListener('keydown', e => {
-  keys[e.key] = true;
-  if (e.key === ' ') { if (state !== 'playing') startGame(); e.preventDefault(); }
-  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
-});
-document.addEventListener('keyup', e => { keys[e.key] = false; });
+let deadAt = 0;          // ゲームオーバー時刻（直後の誤タップでのリスタート防止）
+let lastWasBest = false;
+let submitting = false;
+let best = parseInt(localStorage.getItem('symbiont_best')||'0',10)||0;
+const RESTART_GUARD_MS = 700;
 
 const light = { x: 0, y: 0, r: 13, vx: 0, vy: 0, trail: [] };
 const dark  = { x: 0, y: 0, r: 13, vx: 0, vy: 0, trail: [] };
-
 const joys = {};
+
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+function placeOrganisms(){
+  light.x = W/2; light.y = MID - 70; light.vx=0; light.vy=0; light.trail=[];
+  dark.x  = W/2; dark.y  = MID + 70; dark.vx=0; dark.vy=0; dark.trail=[];
+}
+placeOrganisms();
+
+function dialogOpen(){ return document.getElementById('score-dialog').classList.contains('open'); }
+function canStart(){
+  return state !== 'playing' && !dialogOpen() && performance.now() - deadAt > RESTART_GUARD_MS;
+}
+function tryStart(){ if (canStart()) startGame(); }
+
+const keys = {};
+function normKey(k){ return k.length === 1 ? k.toLowerCase() : k; }
+function isTyping(e){
+  const t = e.target;
+  return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+}
+document.addEventListener('keydown', e => {
+  if (isTyping(e)) return;   // 名前入力・評価コメント中はゲーム操作しない
+  if (dialogOpen()) {
+    if (e.key === 'Escape') { closeDialog(); e.preventDefault(); }
+    return;
+  }
+  keys[normKey(e.key)] = true;
+  if (e.key === ' ' || e.key === 'Enter') {
+    if (e.key === ' ' || state !== 'playing') e.preventDefault();
+    if (!e.repeat) tryStart();
+  }
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
+});
+document.addEventListener('keyup', e => { keys[normKey(e.key)] = false; });
+function clearInput(){ for (const k in keys) keys[k] = false; for (const id in joys) delete joys[id]; }
+window.addEventListener('blur', clearInput);
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); });
+
+// マウス: クリックでスタート / リスタート（操作はキーボード）
+canvas.addEventListener('mousedown', e => { if (e.button === 0) tryStart(); });
+
 canvas.addEventListener('touchstart', e => {
   e.preventDefault();
-  if (state !== 'playing') { startGame(); return; }
+  if (state !== 'playing') { tryStart(); return; }
+  const rect = canvas.getBoundingClientRect();
+  const scale = W / rect.width;
   for (const t of e.changedTouches) {
-    const rect = canvas.getBoundingClientRect();
-    const scale = W / rect.width;
     const cx = (t.clientX - rect.left) * scale;
     const cy = (t.clientY - rect.top) * scale;
     joys[t.identifier] = { startX:cx, startY:cy, curX:cx, curY:cy, zone: cy < MID ? 'light' : 'dark' };
@@ -359,18 +312,18 @@ canvas.addEventListener('touchstart', e => {
 }, {passive:false});
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const scale = W / rect.width;
   for (const t of e.changedTouches) {
     if (joys[t.identifier]) {
-      const rect = canvas.getBoundingClientRect();
-      const scale = W / rect.width;
       joys[t.identifier].curX = (t.clientX - rect.left) * scale;
       joys[t.identifier].curY = (t.clientY - rect.top) * scale;
     }
   }
 }, {passive:false});
-canvas.addEventListener('touchend', e => {
-  for (const t of e.changedTouches) delete joys[t.identifier];
-}, {passive:false});
+function endTouches(e){ for (const t of e.changedTouches) delete joys[t.identifier]; }
+canvas.addEventListener('touchend', endTouches, {passive:false});
+canvas.addEventListener('touchcancel', endTouches, {passive:false});
 
 function getTouchVel(zone) {
   for (const j of Object.values(joys)) {
@@ -387,11 +340,13 @@ const TETHER_MAX = 260, TETHER_WARN = 200, SPEED = 2.8, FRICTION = 0.82;
 const PREDATOR_LIFETIME = 420;
 
 function startGame() {
-  state = 'playing'; score = 0; hp = 100; invincible = 0;
-  light.x = W/2; light.y = MID - 70; light.vx=0; light.vy=0; light.trail=[];
-  dark.x  = W/2; dark.y  = MID + 70; dark.vx=0; dark.vy=0; dark.trail=[];
+  state = 'playing'; score = 0; hp = 100; invincible = 0; lastWasBest = false;
+  placeOrganisms();
   nutrients=[]; predators=[]; particles=[]; frameCount=0;
+  clearInput();
+  spawnNutrient();
   document.getElementById('overlay').style.display = 'none';
+  sfx('click');
   updateUI();
 }
 
@@ -446,7 +401,7 @@ function update() {
     n.age++;
     if(n.age>400) return false;
     const org=n.zone==='light'?light:dark;
-    if(Math.hypot(org.x-n.x,org.y-n.y)<org.r+n.r){ score+=10; emit(n.x,n.y,n.zone==='light'?'#ffe066':'#aa88ff',8); return false; }
+    if(Math.hypot(org.x-n.x,org.y-n.y)<org.r+n.r){ score+=10; emit(n.x,n.y,n.zone==='light'?'#ffe066':'#aa88ff',8); sfx('coin'); return false; }
     return true;
   });
   if(frameCount%200===0) spawnPredator();
@@ -455,7 +410,7 @@ function update() {
     const org=p.zone==='light'?light:dark;
     const dx=org.x-p.x,dy=org.y-p.y,d=Math.hypot(dx,dy);
     if(d>0){p.x+=dx/d*p.spd;p.y+=dy/d*p.spd;}
-    if(invincible===0&&d<org.r+p.r){ hp=Math.max(0,hp-8); invincible=60; emit(org.x,org.y,'#ff2222',10); }
+    if(invincible===0&&d<org.r+p.r){ hp=Math.max(0,hp-8); invincible=60; emit(org.x,org.y,'#ff2222',10); sfx('hit'); }
     return p.age<PREDATOR_LIFETIME;
   });
   particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vx*=0.9;p.vy*=0.9;p.life-=0.04;});
@@ -468,14 +423,35 @@ function updateUI(){
   document.getElementById('score').textContent=score;
   document.getElementById('hp').textContent=Math.ceil(hp);
   document.getElementById('healthbar').style.width=hp+'%';
+  document.getElementById('best').textContent=best;
+}
+
+function renderOverlay(){
+  const title=document.getElementById('ov-title'), ctrl=document.getElementById('overlay-controls'), hint=document.getElementById('overlay-hint');
+  if(state==='dead'){
+    title.textContent=T('gameOver'); title.style.color='#ff4444';
+    ctrl.innerHTML=`${T('score')} <strong>${score}</strong>`+(lastWasBest?`<br><span class="light-color">${T('newBest')}</span>`:'');
+    hint.textContent=T('tapRestart');
+  } else {
+    title.textContent='SYMBIONT'; title.style.color='';
+    ctrl.innerHTML=T('overlayControls');
+    hint.textContent=T('overlayHint');
+  }
 }
 
 function onGameOver() {
-  const ov=document.getElementById('overlay');
-  ov.innerHTML=`<h2 style="color:#ff4444">${T('gameOver')}</h2><p>${T('score')} <strong>${score}</strong></p><p class="hint">${T('tapRestart')}</p>`;
-  ov.style.display='flex';
+  deadAt=performance.now();
+  clearInput();
+  lastWasBest = score > best;
+  if (lastWasBest) { best = score; try{ localStorage.setItem('symbiont_best', String(best)); }catch(_){} }
+  sfx('lose');
+  renderOverlay();
+  document.getElementById('overlay').style.display='flex';
   if(score > 0) {
     document.getElementById('dialog-score').textContent = score;
+    const nm=document.getElementById('player-name');
+    if(!nm.value) nm.value=defaultName();
+    setSubmitting(false);
     document.getElementById('score-dialog').classList.add('open');
   }
 }
@@ -549,133 +525,113 @@ function draw(){
   drawOrganism(light,'#ffe066','#ffcc00'); drawOrganism(dark,'#bb99ff','#9966ff');
   if(state==='playing') drawTouchIndicators();
 }
-function loop(){ if(state==='playing') update(); draw(); requestAnimationFrame(loop); }
-
-// ヘルプ
-document.getElementById('help-toggle').addEventListener('click',()=>document.getElementById('help-panel').classList.toggle('open'));
+// 固定タイムステップ（60Hz）: 高リフレッシュレート画面でも速度が変わらないように
+const STEP = 1000/60;
+let lastT = 0, acc = 0;
+function loop(t){
+  if (!lastT) lastT = t;
+  acc += Math.min(250, t - lastT); lastT = t;
+  if (state !== 'playing') acc = 0;
+  while (state === 'playing' && acc >= STEP) { update(); acc -= STEP; }
+  draw();
+  requestAnimationFrame(loop);
+}
 
 // ============================================================
 // Supabase API
 // ============================================================
 async function sbFetch(path, options={}) {
   const res = await fetch(SUPABASE_URL + path, {
+    ...options,
     headers: {
       'apikey': SUPABASE_KEY,
       'Authorization': 'Bearer ' + SUPABASE_KEY,
       'Content-Type': 'application/json',
       'Prefer': 'return=minimal',
-      ...options.headers
-    },
-    ...options
+      ...(options.headers||{})
+    }
   });
-  if (!res.ok && res.status !== 201) throw new Error(await res.text());
+  if (!res.ok) throw new Error(await res.text());
   const text = await res.text();
   return text ? JSON.parse(text) : null;
 }
 
+let lbState = 'loading', lbRows = [];
+function renderLeaderboard() {
+  const body = document.getElementById('leaderboard-body');
+  if (lbState === 'loading') { body.innerHTML = `<div class="lb-empty">${T('loading')}</div>`; return; }
+  if (lbState === 'error')   { body.innerHTML = `<div class="lb-empty">${T('lbFail')}</div>`; return; }
+  if (!lbRows.length) { document.getElementById('gb-score').textContent='---'; body.innerHTML = `<div class="lb-empty">${T('noScores')}</div>`; return; }
+  const medals = ['🥇','🥈','🥉'];
+  document.getElementById('gb-score').textContent = Number(lbRows[0].score).toLocaleString();
+  body.innerHTML = lbRows.map((r,i) =>
+    `<div class="lb-row"><span class="lb-rank">${medals[i]||i+1}</span><span class="lb-name">${escHtml(r.player_name||'Anonymous')}</span><span class="lb-score">${Number(r.score).toLocaleString()}</span></div>`
+  ).join('');
+}
+
 async function loadLeaderboard() {
-  if (!SUPABASE_READY) { document.getElementById('leaderboard-body').innerHTML='<div class="lb-empty">—</div>'; return; }
+  if (!SUPABASE_READY) { lbState='ok'; lbRows=[]; renderLeaderboard(); return; }
   try {
-    const rows = await sbFetch(`/rest/v1/scores?game=eq.${GAME}&order=score.desc&limit=10`, { headers:{'Prefer':'return=representation'} });
-    if (!rows || !rows.length) { document.getElementById('leaderboard-body').innerHTML=`<div class="lb-empty">${T('noScores')}</div>`; return; }
-    const medals = ['🥇','🥈','🥉'];
-    document.getElementById('gb-score').textContent = rows[0].score.toLocaleString();
-    document.getElementById('leaderboard-body').innerHTML = rows.map((r,i) =>
-      `<div class="lb-row"><span class="lb-rank">${medals[i]||i+1}</span><span class="lb-name">${escHtml(r.player_name||'Anonymous')}</span><span class="lb-score">${r.score.toLocaleString()}</span></div>`
-    ).join('');
-  } catch(e) { document.getElementById('leaderboard-body').innerHTML='<div class="lb-empty">読み込み失敗</div>'; }
+    const rows = await sbFetch(`/rest/v1/scores?game=eq.${GAME}&select=score,player_name&order=score.desc&limit=10`, { headers:{'Prefer':'return=representation'} });
+    lbRows = Array.isArray(rows) ? rows : []; lbState = 'ok';
+  } catch(e) { lbState = 'error'; }
+  renderLeaderboard();
 }
 
 async function submitScore(scoreVal, playerName) {
-  if (!SUPABASE_READY) return;
+  if (!SUPABASE_READY) return true;
   try {
     await sbFetch('/rest/v1/scores', {
       method: 'POST',
       body: JSON.stringify({ game: GAME, score: scoreVal, player_name: playerName || 'Anonymous' })
     });
-    await loadLeaderboard();
-  } catch(e) { console.error('score submit failed', e); }
+    loadLeaderboard();
+    return true;
+  } catch(e) { console.warn('score submit failed', e); return false; }
 }
 
-async function loadRatings() {
-  if (!SUPABASE_READY) { renderRatings(JSON.parse(localStorage.getItem('ratings_'+GAME)||'[]')); return; }
-  try {
-    const rows = await sbFetch(`/rest/v1/ratings?game=eq.${GAME}&order=created_at.desc&limit=20`, { headers:{'Prefer':'return=representation'} });
-    renderRatings(rows || []);
-    updateAvgBadge(rows || []);
-  } catch(e) { renderRatings([]); }
-}
-
-async function submitRating(stars, comment) {
-  if (!SUPABASE_READY) {
-    const list = JSON.parse(localStorage.getItem('ratings_'+GAME)||'[]');
-    list.unshift({stars, comment, created_at: new Date().toISOString()});
-    localStorage.setItem('ratings_'+GAME, JSON.stringify(list));
-    renderRatings(list); updateAvgBadge(list); return;
-  }
-  try {
-    await sbFetch('/rest/v1/ratings', {
-      method: 'POST',
-      body: JSON.stringify({ game: GAME, stars, comment: comment || null })
-    });
-    await loadRatings();
-  } catch(e) { alert('送信に失敗しました'); }
-}
-
-function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function fmtDate(s) { return s ? new Date(s).toLocaleDateString('ja-JP') : ''; }
-
-function renderRatings(list) {
-  const el = document.getElementById('ratings-list');
-  if (!list.length) { el.innerHTML=`<p class="no-ratings">${T('noRatings')}</p>`; return; }
-  el.innerHTML = list.map(r =>
-    `<div class="rating-item"><span class="rating-stars">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</span><span class="rating-date">${fmtDate(r.created_at||r.date)}</span>${r.comment?`<p class="rating-comment">${escHtml(r.comment)}</p>`:''}</div>`
-  ).join('');
-}
-
-function updateAvgBadge(list) {
-  const el = document.getElementById('avg-display');
-  if (!list.length) { el.textContent=''; return; }
-  const avg = (list.reduce((s,r)=>s+r.stars,0)/list.length).toFixed(1);
-  el.innerHTML = `<span>${'★'.repeat(Math.round(avg))}</span> ${avg} (${list.length}${T('ratingCount')})`;
-}
+function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
 // スコアダイアログ
-document.getElementById('btn-submit-score').addEventListener('click', async () => {
-  const name = document.getElementById('player-name').value.trim();
+function defaultName(){
+  try{ const saved=localStorage.getItem('symbiont_name'); if(saved) return saved; }catch(_){}
+  try{ const u=JSON.parse(localStorage.getItem('arcade_user')||'null'); if(u&&u.username) return String(u.username).slice(0,20); }catch(_){}
+  return '';
+}
+function setSubmitting(v){
+  submitting=v;
+  const b=document.getElementById('btn-submit-score');
+  b.disabled=v; document.getElementById('btn-skip-score').disabled=v;
+  b.textContent=v?T('sending'):T('submitScore');
+}
+function closeDialog(){
+  if(submitting) return;
   document.getElementById('score-dialog').classList.remove('open');
-  await submitScore(score, name);
+  document.getElementById('player-name').blur();
+  deadAt=performance.now();   // 閉じた直後のキー/タップで即リスタートしないように
+}
+async function doSubmit(){
+  if(submitting) return;
+  const name = document.getElementById('player-name').value.trim().slice(0,20);
+  try{ if(name) localStorage.setItem('symbiont_name', name); }catch(_){}
+  setSubmitting(true);
+  const ok = await submitScore(score, name);
+  setSubmitting(false);
+  if(ok){ toast(T('sent')); closeDialog(); }
+  else { toast(T('sendFail')); }
+}
+document.getElementById('btn-submit-score').addEventListener('click', doSubmit);
+document.getElementById('btn-skip-score').addEventListener('click', closeDialog);
+document.getElementById('player-name').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); doSubmit(); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeDialog(); }
 });
-document.getElementById('btn-skip-score').addEventListener('click', () => {
-  document.getElementById('score-dialog').classList.remove('open');
-});
-
-// 評価フォーム
-let selectedStars = 0;
-document.getElementById('rating-toggle').addEventListener('click',()=>document.getElementById('rating-form').classList.toggle('open'));
-document.querySelectorAll('.star').forEach(s=>{
-  s.addEventListener('click',()=>{
-    selectedStars=parseInt(s.dataset.v);
-    document.querySelectorAll('.star').forEach((st,i)=>st.classList.toggle('active',i<selectedStars));
-  });
-});
-document.getElementById('submit-rating').addEventListener('click', async () => {
-  if(!selectedStars){alert('星を選んでください');return;}
-  const comment = document.getElementById('comment-input').value.trim();
-  document.getElementById('submit-rating').disabled=true;
-  await submitRating(selectedStars, comment);
-  selectedStars=0;
-  document.querySelectorAll('.star').forEach(s=>s.classList.remove('active'));
-  document.getElementById('comment-input').value='';
-  document.getElementById('rating-form').classList.remove('open');
-  document.getElementById('submit-rating').disabled=false;
-});
+document.getElementById('score-dialog').addEventListener('click', e => { if (e.target.id === 'score-dialog') closeDialog(); });
 
 loadLeaderboard();
-loadRatings();
-spawnNutrient(); spawnNutrient();
 applyLang();
-loop();
+updateUI();
+requestAnimationFrame(loop);
 </script>
 <script>
 (function(){
@@ -683,14 +639,17 @@ loop();
   function _startAudio(){
     if(_started)return;_started=true;
     SND.startBGM("game");
-    SND.createBtn();
     document.querySelectorAll("canvas").forEach(function(c){
       c.addEventListener("mousedown",function(){SND.sfx.move();});
       c.addEventListener("touchstart",function(){SND.sfx.move();},{passive:true});
     });
   }
+  // BGM/SEボタンは最初から表示（GAMEKITのバーはこの上に並ぶ）
+  if (window.SND) SND.createBtn();
+  // キャンバスの touchstart は preventDefault されて click が発生しないため touchend でも音声を開始
   document.addEventListener("click",_startAudio,{once:true});
   document.addEventListener("keydown",_startAudio,{once:true});
+  document.addEventListener("touchend",_startAudio,{once:true});
 })();
 </script>
 <script src="../../nav.js"></script>

@@ -7,6 +7,7 @@
 <title>消しバト</title>
 <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
+<script src="../../gamekit.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#0d0d1a;color:#eee;font-family:'Helvetica Neue',Arial,sans-serif;
@@ -30,7 +31,7 @@ h2{font-size:1.2rem;color:#aaa;margin-bottom:4px}
 /* canvas wrap */
 #game-wrap{position:relative;display:inline-block;max-width:100%}
 #canvas{display:block;max-width:100%;height:auto;cursor:crosshair;touch-action:none;border-radius:6px}
-#turn-banner{position:absolute;top:6px;left:50%;transform:translateX(-50%);
+#turn-banner{position:absolute;top:calc(7.6% + 2px);left:50%;transform:translateX(-50%);
   background:rgba(0,0,0,.75);padding:3px 14px;border-radius:12px;
   font-size:.82rem;white-space:nowrap;pointer-events:none}
 /* lobby */
@@ -53,19 +54,19 @@ label{font-size:.85rem;color:#888}
 .score-tbl{border-collapse:collapse;width:100%;max-width:320px;margin:4px 0}
 .score-tbl th{padding:5px 14px;text-align:center;color:#555;font-size:.8rem;font-weight:normal;border-bottom:1px solid #222}
 .score-tbl td{padding:6px 14px;text-align:center;font-size:.9rem}
-/* lang / back */
-#lang-btn{position:fixed;top:10px;right:10px;background:#1e1e30;border:1px solid #334;
-  color:#aaa;padding:4px 11px;border-radius:5px;cursor:pointer;font-size:.75rem;z-index:200}
+/* back */
 #back-btn{position:fixed;top:10px;left:10px;background:#1e1e30;border:1px solid #334;
   color:#aaa;padding:4px 11px;border-radius:5px;text-decoration:none;font-size:.75rem;z-index:200}
 #back-btn:hover{background:#2a2a42;color:#fff}
 .sep{color:#334;font-size:.8rem}
 .hint{font-size:.8rem;color:#556;text-align:center}
+.btn-sm{padding:6px 16px;font-size:.8rem}
+.p-you{font-size:.7rem;color:#00d4aa}
+@media (max-width:520px){body{padding:6px 4px}.screen{padding:12px 2px;gap:10px}}
 </style>
 </head>
 <body>
 <a href="arcade.html" id="back-btn">← ARCADE</a>
-<button id="lang-btn">EN</button>
 
 <!-- ── TITLE ── -->
 <div id="scr-title" class="screen active">
@@ -88,6 +89,14 @@ label{font-size:.85rem;color:#888}
       <option value="2">2</option><option value="3">3</option><option value="4">4</option>
     </select>
   </div>
+  <div id="setup-diff-row" style="display:none">
+    <label data-i="cpu_level">CPUの強さ：</label>
+    <select id="sel-diff" onchange="setCpuDiff(this.value)">
+      <option value="easy" data-i="diff_easy">よわい</option>
+      <option value="normal" data-i="diff_normal">ふつう</option>
+      <option value="hard" data-i="diff_hard">つよい</option>
+    </select>
+  </div>
   <div>
     <label data-i="eraser_count">消しゴム数/人：</label>
     <select id="sel-erasers">
@@ -99,7 +108,7 @@ label{font-size:.85rem;color:#888}
     <select id="sel-rounds"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select>
   </div>
   <div class="row">
-    <button class="btn btn-secondary" onclick="showTitle()" data-i="back">戻る</button>
+    <button class="btn btn-secondary" onclick="showTitle()" data-i="cancel">キャンセル</button>
     <button class="btn btn-primary" onclick="startLocal()" data-i="start">スタート</button>
   </div>
 </div>
@@ -142,7 +151,7 @@ label{font-size:.85rem;color:#888}
     </div>
   </div>
   <p class="msg-err" id="ol-msg"></p>
-  <button class="btn btn-secondary" onclick="leaveOnline()" data-i="back">戻る</button>
+  <button class="btn btn-secondary" id="ol-leave-btn" onclick="leaveOnline()" data-i="leave">退出</button>
 </div>
 
 <!-- ── GAME ── -->
@@ -152,6 +161,7 @@ label{font-size:.85rem;color:#888}
     <div id="turn-banner"></div>
   </div>
   <p id="game-msg" style="min-height:18px;font-size:.85rem;color:#ffd700;text-align:center"></p>
+  <button class="btn btn-secondary btn-sm" id="game-quit-btn" onclick="quitGame()" data-i="quit">やめる</button>
 </div>
 
 <!-- ── RESULT ── -->
@@ -180,7 +190,7 @@ ja:{
   create_room:'部屋を作る', join_room:'部屋に入る',
   enter_code:'ルームコードを入力', join:'入室',
   room_code_label:'ルームコード', start_game:'ゲーム開始', to_title:'タイトルへ',
-  waiting:'他のプレイヤーを待っています…', connecting:'接続中…',
+  waiting:'他のプレイヤーを待っています…', connecting:'接続中…', creating:'部屋を作成中…',
   connected:'接続しました', disconnected:'切断されました', error:'エラー',
   connect_fail:'接続できませんでした。コードを確認し、もう一度お試しください（通信環境によっては繋がらない場合があります）',
   need_tables:'オンライン対戦用のテーブルが未作成です。Supabaseで supabase_migrate_v4.sql と supabase_migrate_v5.sql を実行してください',
@@ -202,6 +212,16 @@ ja:{
   need_2:'2人以上で開始できます',
   code_short:'コードは4文字で入力してください',
   room_full:'部屋が満員です',
+  cpu_level:'CPUの強さ：', diff_easy:'よわい', diff_normal:'ふつう', diff_hard:'つよい',
+  quit:'やめる', you:'あなた', cancel:'キャンセル', leave:'退出',
+  no_room:'その部屋は見つかりません。コードを確認してください',
+  already_started:'この部屋はすでにゲーム中です',
+  host_left:'ホストが退出しました',
+  player_left:'{0} が退出しました',
+  all_left:'対戦相手が全員退出しました', opp_left:'相手が退出しました',
+  wait_flick:'ホストに送信中…',
+  turn_skipped:'{0} の応答がないためターンをスキップしました',
+  host_lost:'ホストからの応答がありません（接続を確認中…）',
 },
 en:{
   title:'Eraser Battle', subtitle:'Keshi-Bato',
@@ -214,7 +234,7 @@ en:{
   create_room:'Create Room', join_room:'Join Room',
   enter_code:'Enter Room Code', join:'Join',
   room_code_label:'Room Code', start_game:'Start Game', to_title:'To Title',
-  waiting:'Waiting for players…', connecting:'Connecting…',
+  waiting:'Waiting for players…', connecting:'Connecting…', creating:'Creating room…',
   connected:'Connected', disconnected:'Disconnected', error:'Error',
   connect_fail:'Could not connect. Check the code and try again (some networks may block the connection).',
   need_tables:'Online tables are missing — run supabase_migrate_v4.sql and v5.sql in Supabase.',
@@ -236,9 +256,19 @@ en:{
   need_2:'Need at least 2 players',
   code_short:'Code must be 4 characters',
   room_full:'Room is full',
+  cpu_level:'CPU level:', diff_easy:'Easy', diff_normal:'Normal', diff_hard:'Hard',
+  quit:'Quit', you:'YOU', cancel:'Cancel', leave:'Leave',
+  no_room:'Room not found. Check the code.',
+  already_started:'That room is already playing',
+  host_left:'The host left the game',
+  player_left:'{0} left the game',
+  all_left:'All opponents have left', opp_left:'Your opponent left',
+  wait_flick:'Sending to host…',
+  turn_skipped:'{0} did not respond — turn skipped',
+  host_lost:'No response from the host (checking connection…)',
 },
 };
-let lang=localStorage.getItem('lang')||'ja';
+let lang=localStorage.getItem('lang')==='en'?'en':'ja';
 function T(k,...a){
   let s=(LANG[lang]||LANG.ja)[k]||k;
   a.forEach((v,i)=>s=s.replace('{'+i+'}',v));
@@ -246,12 +276,33 @@ function T(k,...a){
 }
 function applyLang(){
   document.querySelectorAll('[data-i]').forEach(el=>el.textContent=T(el.dataset.i));
-  document.getElementById('lang-btn').textContent=lang==='ja'?'EN':'JA';
   document.getElementById('ol-name').placeholder=T('player_n',1);
+  document.title=T('title');
 }
-document.getElementById('lang-btn').addEventListener('click',()=>{
-  lang=lang==='ja'?'en':'ja'; localStorage.setItem('lang',lang); applyLang();
-});
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function toast(s){ if(window.GAMEKIT) GAMEKIT.toast(s); }
+// Language toggle + rules + rating via the shared GAMEKIT bar
+if(window.GAMEKIT){
+  GAMEKIT.langButton(l=>{
+    lang=l; applyLang(); updateTurnBanner(); updateLobbyUI();
+    if(document.getElementById('scr-result').classList.contains('active')) paintResult();
+    refreshMsgs();
+    render();
+  });
+  GAMEKIT.help({
+    ja:'<h3>遊び方</h3><p>自分の消しゴムを<b>ドラッグして離す</b>と、引いた方向と反対へ飛びます。引く距離が長いほど強く飛びます。</p>'+
+       '<ul><li>相手の消しゴムを緑のフィールドの外へ弾き出しましょう。</li><li>自分の消しゴムが場外に出たら脱落です。</li>'+
+       '<li>最後まで残ったプレイヤーがラウンドの勝者。規定ラウンドで最も勝った人の優勝です。</li></ul>'+
+       '<h3>モード</h3><ul><li><b>1P vs CPU</b>：CPUの強さを選べます。</li><li><b>ローカル対戦</b>：1台で2〜4人が交代で操作。</li>'+
+       '<li><b>オンライン対戦</b>：ホストが部屋を作り、4文字のコードを友達に伝えます（最大4人）。</li></ul>',
+    en:'<h3>How to play</h3><p><b>Drag and release</b> one of your erasers: it flies in the opposite direction of the pull. A longer pull means more power.</p>'+
+       '<ul><li>Knock your opponents\' erasers off the green field.</li><li>If all your erasers fall off, you are out.</li>'+
+       '<li>The last player standing wins the round. Most round wins takes the match.</li></ul>'+
+       '<h3>Modes</h3><ul><li><b>1P vs CPU</b>: choose the CPU level.</li><li><b>Local Play</b>: 2-4 players share one device.</li>'+
+       '<li><b>Online Play</b>: the host creates a room and shares the 4-letter code (up to 4 players).</li></ul>'
+  });
+  GAMEKIT.rating('keshibato');
+}
 
 // ═══════════════════════════════════════════════════
 // CONSTANTS
@@ -294,19 +345,24 @@ let cur=0;               // index of current player
 let phase='aiming';      // 'aiming'|'sliding'|'roundend'|'gameend'
 let roundNum=1;
 let roundWins=[0,0,0,0];
-let lastFellMsg='';
-let animRaf=null;
+let lastFell=-1;         // player index whose eraser fell last (localized on each client)
+let lastWinner=-1;
+let animRaf=null, physTimer=null, resultTimer=null, cpuTimer=null;
+let CPU_DIFF=(()=>{try{const v=localStorage.getItem('keshibato_cpu_diff');return ['easy','normal','hard'].includes(v)?v:'normal';}catch(_){return 'normal';}})();
 // drag
 let drag={active:false,erIdx:-1,sx:0,sy:0,cx:0,cy:0};
 
 // ═══════════════════════════════════════════════════
-// PEER JS  (online)
+// ONLINE  (Supabase room_messages relay, host authoritative)
 // ═══════════════════════════════════════════════════
-let peer=null;
-let hostConn=null;    // guest → host
-let guestConns=[];    // host → guests
 let myPeerId='';
 let lobbySlots=[];    // [{peerId, name, idx}]
+let olStarted=false;  // host: game started (late hellos are refused)
+let goneP=new Set();  // player indices that left mid-match
+let shotNo=0;         // flicks done this match (host authoritative) — stale flicks are rejected
+let predictedFlick=-1;// guest: flick id we already animated locally
+let netQ=[], netBusy=false, netEpoch=0;  // guest: ordered host messages, paused while animating
+let joinToken=0;
 
 function genCode(){
   const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -321,48 +377,98 @@ function genCode(){
 // on any network (plain HTTPS, same backend as login). Host is authoritative.
 const SB_URL=ARCADE_SB.url;
 const SB_KEY=ARCADE_SB.key;
-let RM_ROOM=null, RM_ME=null, RM_SEQ=0, RM_TID=null;
+let RM_ROOM=null, RM_ME=null, RM_SEQ=0, RM_TID=null, RM_GEN=0;
 async function sbReq(path,opts={}){
-  const r=await fetch(SB_URL+path,{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,
-    'Content-Type':'application/json',...(opts.headers||{})},...opts});
+  // NB: merge caller headers INTO the auth headers (spreading opts last used to
+  // drop apikey whenever a call passed its own headers → HTTP 401).
+  const {headers,...rest}=opts;
+  const r=await fetch(SB_URL+path,{...rest,headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,
+    'Content-Type':'application/json',...(headers||{})}});
   if(!r.ok&&r.status!==201){ let b=''; try{b=await r.text();}catch(_){}
     if(r.status===404||/does not exist|42P01|PGRST205|Could not find the table/i.test(b)) throw new Error('NO_TABLE');
     throw new Error('HTTP'+r.status); }
   const t=await r.text(); return t?JSON.parse(t):null;
 }
-function rmSend(payload){
+// Messages are POSTed strictly one after another (a promise chain): parallel
+// inserts could be committed — and therefore seq-numbered — out of order, so a
+// guest polling by seq could apply an older host state last. Every host
+// payload also carries a counter (hseq) and guests drop anything not newer
+// than what they already applied.
+let sendChain=Promise.resolve(), HOST_SEQ=0, lastHseq=0, lastHostSend=0, lastHostMsgAt=0;
+// Each POST is aborted after POST_TIMEOUT so one hung request (mobile
+// networks) cannot stall the whole queue; a failed POST is retried once, in
+// place, so the order is kept. A late or duplicate insert is harmless: guests
+// drop anything whose hseq is not newer, the host rejects a stale/duplicate
+// flick (round+shot) and a repeated hello/leave is idempotent. A heartbeat is
+// a full snapshot with the newest hseq, so when the queue is busy it skips it.
+const POST_TIMEOUT=7000, RETRY_TIMEOUT=5000;
+let sendPending=0;
+function rmSend(payload,keepalive,urgent){
   if(!RM_ROOM) return;
-  sbReq('/rest/v1/room_messages',{method:'POST',body:JSON.stringify({room:RM_ROOM,sender:RM_ME,payload})}).catch(()=>{});
+  if(IS_HOST){ payload={...payload,hseq:++HOST_SEQ}; lastHostSend=Date.now(); }
+  const room=RM_ROOM, body=JSON.stringify({room,sender:RM_ME,payload});
+  // goodbye on leave / page close: cannot wait for the queue. keepalive fetch
+  // WITHOUT an AbortController signal — a signalled keepalive request can be
+  // cancelled with the unloading document, so the 'leave' never arrived.
+  if(keepalive) return sbReq('/rest/v1/room_messages',{method:'POST',keepalive:true,body}).catch(()=>{});
+  const once=ms=>{
+    const ac=(typeof AbortController!=='undefined')?new AbortController():null;
+    const tm=ac?setTimeout(()=>{ try{ac.abort();}catch(_){} },ms):null;
+    return sbReq('/rest/v1/room_messages',{method:'POST',body,...(ac?{signal:ac.signal}:{})})
+      .finally(()=>{ if(tm) clearTimeout(tm); });
+  };
+  const post=()=>once(POST_TIMEOUT).catch(()=>{ if(urgent||RM_ROOM!==room) return; return once(RETRY_TIMEOUT).catch(()=>{}); });
+  if(urgent&&sendPending>0){ post(); return; }
+  sendPending++;
+  sendChain=sendChain.then(post).finally(()=>{ sendPending--; });
 }
+// Poll with a self-rescheduling timer: never two requests in flight (overlapping
+// polls used to deliver the same rows twice), and rows ≤ RM_SEQ are skipped.
 function rmStart(onMsg){
   rmStop();
-  RM_TID=setInterval(async()=>{
-    if(!RM_ROOM) return;
+  const gen=++RM_GEN;
+  const tick=async()=>{
+    if(gen!==RM_GEN||!RM_ROOM) return;
+    const room=RM_ROOM;
     try{
-      const rows=await sbReq(`/rest/v1/room_messages?room=eq.${RM_ROOM}&seq=gt.${RM_SEQ}&order=seq.asc&select=seq,sender,payload`);
-      if(rows) for(const m of rows){ if(m.seq>RM_SEQ)RM_SEQ=m.seq; if(m.sender!==RM_ME) onMsg(m.sender,m.payload); }
+      const rows=await sbReq(`/rest/v1/room_messages?room=eq.${room}&seq=gt.${RM_SEQ}&order=seq.asc&select=seq,sender,payload`);
+      if(gen!==RM_GEN||room!==RM_ROOM) return;
+      if(rows) for(const m of rows){
+        if(m.seq<=RM_SEQ) continue;
+        RM_SEQ=m.seq;
+        if(m.sender!==RM_ME){ try{onMsg(m.sender,m.payload);}catch(e){console.warn('keshibato msg',e);} }
+        if(gen!==RM_GEN) return;
+      }
     }catch(e){}
-  },1100);
+    if(gen===RM_GEN) RM_TID=setTimeout(tick,1000);
+  };
+  RM_TID=setTimeout(tick,300);
 }
-function rmStop(){ if(RM_TID){clearInterval(RM_TID);RM_TID=null;} }
+function rmStop(){ RM_GEN++; if(RM_TID){clearTimeout(RM_TID);RM_TID=null;} }
 
 function createRoom(){
+  if(RM_ROOM) return;                                      // already creating / in a room
   const myName=(document.getElementById('ol-name').value.trim()||T('player_n',1)).slice(0,10);
   const code=genCode();
+  MODE='online';
   RM_ROOM=code; RM_ME='host'; RM_SEQ=0; myPeerId='host';
-  IS_HOST=true; LOCAL_IDX=0;
+  IS_HOST=true; LOCAL_IDX=0; olStarted=false; goneP=new Set(); shotNo=0; HOST_SEQ=0; byeSent=false;
   lobbySlots=[{peerId:'host',name:myName,idx:0}];
   playerNames=[myName,'','',''];
-  olLobbyShow(code);
-  setOlMsg(T('waiting'));
+  // The code is shown only once the 'host-ready' row exists — a guest that
+  // joined earlier would get "room not found".
+  const cbtn=document.querySelector('#ol-entry .btn-primary'); cbtn.disabled=true;
+  setOlMsg(()=>T('creating'));
   // Verify the relay (room_messages) is reachable, then start polling.
   // keshibato needs ONLY room_messages — no `rooms` table dependency.
   // Prefer:return=representation so we learn our row's seq — polling starts
   // AFTER it, ignoring any stale messages left from a past room with this code.
   sbReq('/rest/v1/room_messages',{method:'POST',headers:{'Prefer':'return=representation'},
       body:JSON.stringify({room:code,sender:'host',payload:{type:'host-ready'}})})
-    .then(rows=>{ if(rows&&rows[0]&&rows[0].seq)RM_SEQ=rows[0].seq; rmStart(hostOnMsg); })
-    .catch(e=>setOlMsg(e.message==='NO_TABLE'?T('need_tables'):T('error')+': '+e.message));
+    .then(rows=>{ cbtn.disabled=false; if(RM_ROOM!==code) return; if(rows&&rows[0]&&rows[0].seq)RM_SEQ=rows[0].seq;
+      olLobbyShow(code); updateOnlineStartBtn(); rmStart(hostOnMsg); })
+    .catch(e=>{ cbtn.disabled=false; if(RM_ROOM!==code) return; RM_ROOM=null; IS_HOST=false;
+      setOlMsg(()=>e.message==='NO_TABLE'?T('need_tables'):T('error')+': '+e.message); });
 }
 
 // Host: handle a message from a guest (sender = that guest's id).
@@ -371,20 +477,56 @@ function hostOnMsg(sender,d){
   if(d.type==='hello'){
     let s=lobbySlots.find(x=>x.peerId===sender);
     if(!s){
+      if(olStarted){ rmSend({type:'started',to:sender}); return; }
       if(lobbySlots.length>=4){ rmSend({type:'full',to:sender}); return; }
-      s={peerId:sender,name:d.name||T('player_n',lobbySlots.length+1),idx:lobbySlots.length};
+      s={peerId:sender,name:String(d.name||'').slice(0,10),idx:lobbySlots.length};   // blank → shown as P<n>
       lobbySlots.push(s);
-    } else if(d.name){ s.name=d.name; }
+    } else if(d.name){ s.name=String(d.name).slice(0,10); }
     updateLobbyUI(); broadcastLobby(); updateOnlineStartBtn();
-  } else if(d.type==='flick' && phase==='aiming' && d.erIdx!=null){
-    const er=erasers[d.erIdx];
-    if(er && er.player===cur) doFlick(d.angle,d.power,d.erIdx);
+  } else if(d.type==='leave'){
+    hostPlayerLeft(sender);
+  } else if(d.type==='flick' && phase==='aiming' && olStarted){
+    const slot=lobbySlots.find(x=>x.peerId===sender);
+    if(!slot||slot.idx!==cur) return;                       // only the player whose turn it is
+    if(d.round!==roundNum||d.shot!==shotNo) return;         // stale / duplicate flick
+    const erIdx=d.erIdx|0, er=erasers[erIdx];
+    const angle=+d.angle, power=Math.max(0,Math.min(1,+d.power)), av=+d.av;
+    if(!er||er.player!==cur||!isFinite(angle)||!isFinite(power)) return;
+    doFlick(angle,power,erIdx,isFinite(av)&&Math.abs(av)<.2?av:undefined);
   }
+}
+
+// Host: a guest left (explicit Quit / page closed).
+function hostPlayerLeft(sender){
+  const i=lobbySlots.findIndex(x=>x.peerId===sender);
+  if(i<0) return;
+  if(!olStarted){
+    lobbySlots.splice(i,1); lobbySlots.forEach((s,k)=>s.idx=k);
+    updateLobbyUI(); broadcastLobby(); updateOnlineStartBtn(); return;
+  }
+  const pi=lobbySlots[i].idx;
+  if(goneP.has(pi)) return;
+  goneP.add(pi);
+  const nm=playerNames[pi]; setGameMsg(()=>T('player_left',nm)); toast(T('player_left',nm));
+  if(NUM_PLAYERS-goneP.size<2){            // nobody left to play against
+    const f=NUM_PLAYERS===2?()=>T('opp_left'):()=>T('all_left');
+    toast(f()); leaveOnline(); showOnlineScreen(true); setOlMsg(f); return;
+  }
+  erasers.forEach(e=>{ if(e.player===pi){e.alive=false;e.vx=0;e.vy=0;} });
+  if(phase==='aiming'){
+    if(cur===pi) advanceTurn();
+    else{
+      const alive=[...new Set(erasers.filter(e=>e.alive).map(e=>e.player))];
+      if(alive.length<=1) endRound(alive[0]??-1); else { render(); broadcastState(); }
+    }
+  } else render();   // sliding: settles normally; roundend: next round skips them
 }
 
 // Guest: handle a message from the host (ignore messages aimed at other guests).
 function guestOnMsg(sender,d){
   if(IS_HOST||sender!=='host'||!d) return;
+  if(d.hseq!=null){ if(d.hseq<=lastHseq) return; lastHseq=d.hseq; }   // older than what we have
+  lastHostMsgAt=Date.now();
   if(d.to && d.to!==RM_ME) return;
   guestReceive(d);
 }
@@ -392,28 +534,46 @@ function guestOnMsg(sender,d){
 function showJoin(){
   document.getElementById('ol-entry').style.display='none';
   document.getElementById('ol-join').style.display='flex';
+  setOlMsg('');
+  setTimeout(()=>document.getElementById('join-code').focus(),0);
 }
 
 async function joinRoom(){
   const code=(document.getElementById('join-code').value||'').trim().toUpperCase();
-  if(code.length<4){setOlMsg(T('code_short'));return;}
-  const myName=(document.getElementById('ol-name').value.trim()||T('player_n',2)).slice(0,10);
-  IS_HOST=false; LOCAL_IDX=-1;
-  RM_ROOM=code; RM_ME='g'+Math.random().toString(36).slice(2,9); RM_SEQ=0; myPeerId=RM_ME;
-  setOlMsg(T('connecting'));
-  // Announce ourselves to the host via the relay (verifies room_messages too).
+  if(code.length<4){setOlMsg(()=>T('code_short'));return;}
+  if(RM_ROOM) return;                                      // already joining
+  const myName=document.getElementById('ol-name').value.trim().slice(0,10);   // blank: host shows P<n>
+  const tok=++joinToken;
+  MODE='online'; IS_HOST=false; LOCAL_IDX=-1; lobbySlots=[]; lastHseq=0; lastHostMsgAt=Date.now();
+  setOlMsg(()=>T('connecting'));
+  const btn=document.querySelector('#ol-join .btn-primary'); btn.disabled=true;
   try{
+    // Fast path for a wrong code: no host has ever written to this room (or it said bye).
+    // A host that has just created the room may still be writing 'host-ready':
+    // look again briefly before reporting a wrong code.
+    let m=null;
+    for(let i=0;i<3;i++){
+      if(i) await new Promise(r=>setTimeout(r,1000));
+      const last=await sbReq(`/rest/v1/room_messages?room=eq.${code}&sender=eq.host&order=seq.desc&limit=1&select=seq,created_at,payload`);
+      if(tok!==joinToken) return;
+      m=last&&last[0]; if(m) break;
+    }
+    if(!m||(m.payload&&m.payload.type==='bye')||(Date.now()-Date.parse(m.created_at))>6*3600e3){
+      setOlMsg(()=>T('no_room')); return;
+    }
+    RM_ROOM=code; RM_ME='g'+Math.random().toString(36).slice(2,9); RM_SEQ=0; myPeerId=RM_ME; byeSent=false;
     // Start polling after our own hello's seq — the host's lobby reply comes
     // later, and anything older is stale traffic from a previous session.
     const rows=await sbReq('/rest/v1/room_messages',{method:'POST',headers:{'Prefer':'return=representation'},
       body:JSON.stringify({room:RM_ROOM,sender:RM_ME,payload:{type:'hello',name:myName}})});
+    if(tok!==joinToken) return;
     if(rows&&rows[0]&&rows[0].seq)RM_SEQ=rows[0].seq;
-  }catch(e){ RM_ROOM=null; setOlMsg(e.message==='NO_TABLE'?T('need_tables'):T('error')+': '+e.message); return; }
+  }catch(e){ if(tok!==joinToken) return; RM_ROOM=null; setOlMsg(()=>e.message==='NO_TABLE'?T('need_tables'):T('error')+': '+e.message); return; }
+  finally{ btn.disabled=false; }
   rmStart(guestOnMsg);
-  document.getElementById('ol-join').style.display='none';
   olLobbyShow(code,false);
   // if the host never answers with a lobby, the code is wrong or no host is present
-  setTimeout(()=>{ if(!IS_HOST && LOCAL_IDX<0) setOlMsg(T('connect_fail')); },15000);
+  setTimeout(()=>{ if(tok===joinToken && RM_ROOM===code && !IS_HOST && LOCAL_IDX<0) setOlMsg(()=>T('connect_fail')); },15000);
 }
 
 function olLobbyShow(code,showHostOpts=true){
@@ -429,39 +589,99 @@ function olLobbyShow(code,showHostOpts=true){
   updateLobbyUI();
 }
 
-function hostReceive(conn,d){
-  if(!IS_HOST) return;
-  if(d.type==='hello'){
-    const s=lobbySlots.find(s=>s.peerId===conn.peer);
-    if(s){s.name=d.name||s.name;}
-    updateLobbyUI(); broadcastLobby();
-  }
-  if(d.type==='flick'&&phase==='aiming'&&d.erIdx!=null){
-    const er=erasers[d.erIdx];
-    if(er?.player===cur) doFlick(d.angle,d.power,d.erIdx);
-  }
+// Guest: the join attempt ended (full / already started / host gone).
+function olFail(msg){
+  leaveOnline(); showOnlineScreen(); setOlMsg(msg);
 }
 
 function guestReceive(d){
   if(IS_HOST) return;
-  if(d.type==='full'){setOlMsg(T('room_full'));return;}
+  if(d.type==='full'){olFail(()=>T('room_full'));return;}
+  if(d.type==='started'){olFail(()=>T('already_started'));return;}
+  if(d.type==='bye'){
+    byeSent=true;                       // the room is gone: no 'leave' back
+    const inGame=!document.getElementById('scr-online').classList.contains('active');
+    toast(T('host_left')); olFail(()=>T('host_left'));
+    if(inGame) setGameMsg(()=>T('host_left'));
+    return;
+  }
   if(d.type==='lobby'){
-    lobbySlots=d.slots;
+    if(LOCAL_IDX>=0&&olStarted) return;
+    lobbySlots=d.slots||[];
     LOCAL_IDX=lobbySlots.findIndex(s=>s.peerId===myPeerId);
-    playerNames=lobbySlots.map(s=>s.name);
+    playerNames=lobbySlots.map((s,i)=>s.name||T('player_n',i+1));
     updateLobbyUI();
+    if(LOCAL_IDX>=0) setOlMsg(()=>T('wait_host'));
+    return;
   }
-  if(d.type==='start'){
-    NUM_PLAYERS=d.n; TOTAL_ROUNDS=d.rounds; playerNames=d.names;
-    ERASERS_PER=d.erasersPerPlayer||1;
-    roundNum=1; roundWins=[0,0,0,0]; trackSent=false;
-    initRound(d.state);
-    showScreen('scr-game');
-  }
-  if(d.type==='state') applyNetState(d.g);
-  if(d.type==='round'){    // host advanced to the next round / rematch
-    roundNum=d.roundNum;roundWins=d.roundWins;trackSent=(d.roundNum!==1)&&trackSent;
-    initRound(d.state);showScreen('scr-game');
+  if(d.type==='start'||d.type==='state'||d.type==='round'){ netQ.push(d); pumpNet(); }
+}
+
+// Guest: apply host messages strictly in order. A flick ('state' in phase
+// sliding with velocities) is replayed locally with the same deterministic
+// physics so guests see the motion; later messages wait until it settles and
+// the authoritative settled state then snaps any floating-point drift.
+function pumpNet(){
+  while(netQ.length&&!netBusy&&!IS_HOST&&RM_ROOM){
+    const d=netQ.shift();
+    if(d.type==='start'){
+      const ids=d.ids||lobbySlots.map(s=>s.peerId);
+      LOCAL_IDX=ids.indexOf(myPeerId);
+      if(LOCAL_IDX<0){ olFail(()=>T('already_started')); return; }
+      olStarted=true;
+      NUM_PLAYERS=d.n; TOTAL_ROUNDS=d.rounds; playerNames=d.names;
+      ERASERS_PER=d.erasersPerPlayer||1;
+      roundNum=1; roundWins=[0,0,0,0]; trackSent=false; goneP=new Set(); shotNo=d.shotNo||0;
+      initRound(d.state);
+      showScreen('scr-game');
+    } else if(d.type==='round'){    // host advanced to the next round / rematch
+      if(d.roundNum===1){ trackSent=false; if(typeof SND!=='undefined'&&SND.startBGM) SND.startBGM('game'); }
+      roundNum=d.roundNum; roundWins=d.roundWins; goneP=new Set(d.gone||[]);
+      if(d.shotNo!=null) shotNo=d.shotNo;
+      initRound(d.state); showScreen('scr-game');
+    } else if(d.type==='state'){
+      const g=d.g; if(!g||!g.erasers) continue;
+      if(d.hb){
+        // host heartbeat: recover a missed 'start'/'round'/'state'; no-op when in sync
+        if(!olStarted){
+          if(!d.ids||d.ids.indexOf(myPeerId)<0) continue;
+          LOCAL_IDX=d.ids.indexOf(myPeerId); olStarted=true;
+          NUM_PLAYERS=d.n; TOTAL_ROUNDS=d.rounds; playerNames=d.names; ERASERS_PER=d.erasersPerPlayer||1;
+          trackSent=false;
+        }
+        // missed the rematch 'round': treat this like it (new match → new result)
+        if(g.roundNum===1&&g.phase!=='gameend'&&(roundNum!==1||phase==='gameend')){
+          trackSent=false; if(typeof SND!=='undefined'&&SND.startBGM) SND.startBGM('game');
+        }
+        if(g.roundNum===roundNum&&g.shotNo===shotNo&&g.phase===phase&&g.cur===cur) continue;
+        // our own flick is still on its way to the host: the heartbeat predates it
+        if(g.phase==='aiming'&&g.roundNum===roundNum&&g.cur===LOCAL_IDX&&predictedFlick>=0&&g.shotNo===predictedFlick&&shotNo===predictedFlick+1) continue;
+        if((g.phase==='aiming'||g.phase==='sliding')&&!document.getElementById('scr-game').classList.contains('active')){
+          clearTimeout(resultTimer); showScreen('scr-game');
+        }
+        if(g.roundNum!==roundNum) setGameMsg('');   // missed a 'round': drop the old round's text
+      }
+      if(d.skipped!=null&&playerNames[d.skipped]!=null) toast(T('turn_skipped',playerNames[d.skipped]));
+      const moving=g.phase==='sliding'&&g.erasers.some(e=>e.alive&&(e.vx||e.vy));
+      // our predicted flick was rejected (turn skipped / round moved on): forget
+      // it so the host's next shot, which may reuse that id, is animated
+      if(!moving&&predictedFlick>=0&&(g.roundNum!==roundNum||((g.shotNo||0)<=predictedFlick&&
+         !(g.phase==='aiming'&&g.cur===LOCAL_IDX)))) predictedFlick=-1;
+      if(moving){
+        if(d.flick!=null&&d.flick===predictedFlick) continue;   // already animated locally
+        applyNetState(g,true);
+        netBusy=true; runPhysics();                              // resumes pumpNet when settled
+      } else {
+        applyNetState(g);
+        if(phase==='roundend'||phase==='gameend'){
+          // keep the result screen up before a queued 'round' can replace it
+          netBusy=true; const ep=netEpoch;
+          clearTimeout(resultTimer);
+          resultTimer=setTimeout(()=>{ if(ep!==netEpoch) return; showResult();
+            setTimeout(()=>{ if(ep!==netEpoch) return; netBusy=false; pumpNet(); },1200); },900);
+        }
+      }
+    }
   }
 }
 
@@ -471,36 +691,81 @@ function broadcastLobby(){
   sendToAll({type:'lobby',slots});
 }
 
-function broadcastState(){
-  if(!IS_HOST||MODE!=='online') return;
-  sendToAll({type:'state',g:netState()});
+function broadcastState(flickId,extra){
+  if(!IS_HOST||MODE!=='online'||!RM_ROOM) return;
+  const m={type:'state',g:netState(),...(extra||{})};
+  if(flickId!=null) m.flick=flickId;
+  sendToAll(m);
 }
+
+// Host watchdog (every 2 s while a match runs):
+//  - heartbeat: re-send the current state when nothing was sent for 5 s, so a
+//    guest that missed a message (or joined the poll late) always catches up;
+//  - turn timeout: a remote player who has not flicked for TURN_TIMEOUT ms
+//    (phone asleep / network lost without a 'leave') has the turn skipped.
+// Guest side: a long silence from the host is shown in the game message.
+const TURN_TIMEOUT=60000;
+let turnSince=0, turnKey='';
+setInterval(()=>{
+  if(MODE!=='online'||!RM_ROOM||!olStarted) return;
+  const now=Date.now();
+  if(IS_HOST){
+    const k=roundNum+':'+shotNo+':'+cur+':'+phase;
+    if(k!==turnKey){ turnKey=k; turnSince=now; }
+    if(phase==='aiming'&&cur!==LOCAL_IDX&&!goneP.has(cur)&&now-turnSince>TURN_TIMEOUT){
+      const pi=cur; toast(T('turn_skipped',playerNames[pi]));
+      turnKey=''; skipNext=pi; advanceTurn(); skipNext=-1;
+      return;
+    }
+    // heartbeat every 5 s in play; back off to 30 s on the result screens
+    const hbEvery=(phase==='roundend'||phase==='gameend')?30000:5000;
+    if(now-lastHostSend>hbEvery&&phase!=='sliding'){
+      rmSend({type:'state',hb:true,g:netState(),n:NUM_PLAYERS,rounds:TOTAL_ROUNDS,
+        erasersPerPlayer:ERASERS_PER,names:playerNames,ids:lobbySlots.map(s=>s.peerId)},false,true);
+    }
+  } else if(document.getElementById('scr-game').classList.contains('active')){
+    if(now-lastHostMsgAt>20000){ if(!hostLostShown){ hostLostShown=true; const f=()=>T('host_lost'); f.hostLost=true; setGameMsg(f); } }
+    else if(hostLostShown){ hostLostShown=false; if(gameMsgFn&&gameMsgFn.hostLost) setGameMsg(''); }
+  }
+},2000);
+let skipNext=-1, hostLostShown=false;
 
 function sendToAll(msg){ rmSend(msg); }   // host broadcasts via the Supabase relay
 
 function netState(){
-  return {erasers:erasers.map(e=>({...e})),cur,phase,roundNum,roundWins:[...roundWins],lastFellMsg};
+  return {erasers:erasers.map(e=>({...e})),cur,phase,roundNum,roundWins:[...roundWins],
+    lastFell,winner:lastWinner,shotNo,gone:[...goneP],turn:cur,gameOver:phase==='gameend'};
 }
 
-function applyNetState(s){
+let lastAuth=null, guestWatch=null;
+function applyNetState(s,quiet){
+  cancelPhysics(); clearTimeout(guestWatch);
+  if(!quiet) lastAuth=s;
   erasers=s.erasers.map(e=>({...e}));
   cur=s.cur; phase=s.phase; roundNum=s.roundNum; roundWins=s.roundWins;
-  lastFellMsg=s.lastFellMsg;
-  if(lastFellMsg) setGameMsg(lastFellMsg);
+  if(s.shotNo!=null) shotNo=s.shotNo;
+  if(s.gone) goneP=new Set(s.gone);
+  lastFell=s.lastFell??-1; lastWinner=s.winner??-1;
+  if(!quiet){
+    if(phase==='roundend') setGameMsg(roundMsgFn());
+    else if(lastFell>=0) setGameMsg(fellMsgFn(lastFell));
+  }
   updateTurnBanner();
   render();
-  if(phase==='roundend'||phase==='gameend') setTimeout(showResult,900);
 }
 
 function startOnlineGame(){
-  if(!IS_HOST||lobbySlots.length<2) return;
+  if(!IS_HOST||lobbySlots.length<2||olStarted) return;
+  olStarted=true;
   NUM_PLAYERS=lobbySlots.length;
   TOTAL_ROUNDS=parseInt(document.getElementById('sel-rounds-ol').value)||3;
   ERASERS_PER=parseInt(document.getElementById('sel-erasers-ol').value)||1;
   playerNames=lobbySlots.map((s,i)=>s.name||T('player_n',i+1));
-  roundNum=1; roundWins=[0,0,0,0]; trackSent=false;
+  playerNames=playerNames.map((n,i)=>playerNames.indexOf(n)<i?(n.slice(0,7)+'('+(i+1)+')'):n);   // no duplicate names
+  roundNum=1; roundWins=[0,0,0,0]; trackSent=false; goneP=new Set(); shotNo=0;
   const state=buildState();
-  sendToAll({type:'start',n:NUM_PLAYERS,rounds:TOTAL_ROUNDS,erasersPerPlayer:ERASERS_PER,names:playerNames,state});
+  sendToAll({type:'start',n:NUM_PLAYERS,rounds:TOTAL_ROUNDS,erasersPerPlayer:ERASERS_PER,names:playerNames,
+    ids:lobbySlots.map(s=>s.peerId),shotNo,state});
   initRound(state);
   showScreen('scr-game');
 }
@@ -510,8 +775,9 @@ function updateLobbyUI(){
   list.innerHTML=lobbySlots.map((s,i)=>`
     <div class="player-slot">
       <div class="p-dot" style="background:${PC[i]}"></div>
-      <span class="p-name">${s.name||T('player_n',i+1)}</span>
-      ${IS_HOST&&s.peerId===myPeerId?`<span class="p-tag">${T('host')}</span>`:''}
+      <span class="p-name">${esc(s.name||T('player_n',i+1))}</span>
+      ${s.peerId===myPeerId?`<span class="p-you">${T('you')}</span>`:''}
+      ${s.peerId==='host'?`<span class="p-tag">${T('host')}</span>`:''}
     </div>`).join('');
 }
 
@@ -519,21 +785,46 @@ function updateOnlineStartBtn(){
   const btn=document.getElementById('ol-start-btn');
   const ok=IS_HOST&&lobbySlots.length>=2;
   btn.disabled=!ok;
-  if(!ok) setOlMsg(T('need_2'));
-  else setOlMsg(T('waiting'));
+  if(!ok) setOlMsg(()=>T('need_2'));
+  else setOlMsg(()=>T('waiting'));
 }
 
+// Leave the room (lobby, game or result). Tells the others, stops polling.
+// Tell the others we are gone — exactly once per room (button, ARCADE link and
+// pagehide can all fire). Returns the POST promise (or undefined).
+let byeSent=false;
+function olSayBye(){
+  if(!RM_ROOM||byeSent) return;
+  byeSent=true;
+  return rmSend(IS_HOST?{type:'bye'}:{type:'leave'},true);
+}
 function leaveOnline(){
-  rmStop(); RM_ROOM=null;
-  hostConn=null; guestConns=[]; lobbySlots=[];
+  olSayBye();
+  rmStop(); RM_ROOM=null; joinToken++;
+  netQ=[]; netBusy=false; netEpoch++; predictedFlick=-1;
+  olStarted=false; goneP=new Set(); lobbySlots=[]; IS_HOST=false; LOCAL_IDX=0;
+  cancelPhysics(); clearTimeout(resultTimer); clearTimeout(cpuTimer);
   document.getElementById('ol-entry').style.display='flex';
   document.getElementById('ol-join').style.display='none';
   document.getElementById('ol-lobby').style.display='none';
   document.getElementById('ol-entry').style.flexDirection='column';
   document.getElementById('ol-entry').style.alignItems='center';
   document.getElementById('ol-entry').style.gap='12px';
+  setOlMsg('');
   showScreen('scr-title');
 }
+// "← ARCADE" link (nav.js): while the page is still alive, hold the navigation
+// until the goodbye is written (max 1.5 s) so the others learn we left.
+window.addEventListener('arcade:leave',e=>{
+  if(!RM_ROOM||byeSent) return;
+  const href=e.detail&&e.detail.href; if(!href) { olSayBye(); return; }
+  e.preventDefault();
+  const p=olSayBye();
+  let gone=false; const go=()=>{ if(gone) return; gone=true; location.href=href; };
+  Promise.resolve(p).then(go,go); setTimeout(go,1500);
+});
+// Closing the tab: best-effort goodbye (keepalive, no abort signal).
+window.addEventListener('pagehide',()=>{ olSayBye(); });
 
 // ═══════════════════════════════════════════════════
 // GAME LOGIC
@@ -562,8 +853,10 @@ function buildState(){
 }
 
 function initRound(state){
-  erasers=(state||buildState()).map(e=>({...e,vx:0,vy:0,av:0,alive:true}));
-  cur=0; phase='aiming'; drag.active=false; lastFellMsg='';
+  cancelPhysics(); clearTimeout(resultTimer); clearTimeout(cpuTimer);
+  erasers=(state||buildState()).map(e=>({...e,vx:0,vy:0,av:0,alive:!goneP.has(e.player)}));
+  cur=0; phase='aiming'; drag.active=false; lastFell=-1; lastWinner=-1;
+  while(!isPlayerAlive(cur)&&cur<NUM_PLAYERS-1) cur++;
   setGameMsg(''); updateTurnBanner(); render();
 }
 
@@ -581,62 +874,82 @@ function advanceTurn(){
   let next=(cur+1)%NUM_PLAYERS, tries=0;
   while(!isPlayerAlive(next)&&tries<NUM_PLAYERS){next=(next+1)%NUM_PLAYERS;tries++;}
   cur=next; phase='aiming'; updateTurnBanner(); render();
-  if(MODE==='online'&&IS_HOST) broadcastState();
-  if(MODE==='cpu'&&cur>0) setTimeout(cpuTurn,700+Math.random()*400);
+  if(MODE==='online'&&IS_HOST) broadcastState(undefined,skipNext>=0?{skipped:skipNext}:null);
+  if(MODE==='cpu'&&cur>0){ clearTimeout(cpuTimer); cpuTimer=setTimeout(cpuTurn,700+Math.random()*400); }
 }
 
-function doFlick(angle,power,erIdx){
+// av (spin) may be supplied so a guest's locally predicted flick and the
+// host's authoritative one run exactly the same simulation.
+function doFlick(angle,power,erIdx,av){
   if(phase!=='aiming') return;
   const e=erasers[erIdx];
   if(!e?.alive||e.player!==cur) return;
   const spd=Math.max(0.1,power)*MAX_SPD;
   e.vx=Math.cos(angle)*spd; e.vy=Math.sin(angle)*spd;
-  e.av=(Math.random()-.5)*.06*(power*2+1);
-  phase='sliding';
+  e.av=av!=null?av:(Math.random()-.5)*.06*(power*2+1);
+  phase='sliding'; lastFell=-1;
+  const fid=shotNo++;
+  updateTurnBanner();
   if(typeof SND!=='undefined') SND.sfx.flick();
-  if(MODE==='online'&&IS_HOST) broadcastState();
+  if(MODE==='online'&&IS_HOST) broadcastState(fid);
   runPhysics();
 }
 
 function endRound(winner){
   cancelPhysics();
   phase='roundend';
+  lastWinner=winner;
   if(winner>=0&&winner<NUM_PLAYERS) roundWins[winner]=(roundWins[winner]||0)+1;
-  const msg=winner>=0?T('round_win',playerNames[winner],roundNum):T('draw');
-  setGameMsg(msg);
+  setGameMsg(roundMsgFn()); updateTurnBanner();
   if(typeof SND!=='undefined'){
     const me=MODE==='cpu'?0:(MODE==='online'?LOCAL_IDX:-1);
     if(me<0||winner<0) SND.sfx.point();
     else SND.sfx[winner===me?'pointWin':'pointLose']();
   }
   if(MODE==='online'&&IS_HOST) broadcastState();
-  setTimeout(showResult,1000);
+  clearTimeout(resultTimer);
+  resultTimer=setTimeout(showResult,1000);
+}
+
+// Final standings: {maxW, winners:[idx]}
+function standings(){
+  const w=roundWins.slice(0,NUM_PLAYERS).map((v,i)=>goneP.has(i)?-1:v);
+  const maxW=Math.max(...w);
+  return {maxW,winners:w.map((v,i)=>v===maxW?i:-1).filter(i=>i>=0)};
 }
 
 function showResult(){
+  resultTimer=null;
   const isEnd=roundNum>=TOTAL_ROUNDS;
-  const btn=document.getElementById('result-next-btn');
   if(isEnd){
-    const maxW=Math.max(...roundWins.slice(0,NUM_PLAYERS));
-    const ws=roundWins.slice(0,NUM_PLAYERS).map((w,i)=>w===maxW?playerNames[i]:null).filter(Boolean);
-    document.getElementById('result-title').textContent=
-      ws.length>1?T('draw'):T('game_win',ws[0]);
-    btn.textContent=T('play_again');
-    btn.onclick=playAgain;
     phase='gameend';
-    if(MODE!=='local'&&!trackSent&&window.TRACK&&TRACK.result){
-      const me=MODE==='cpu'?0:LOCAL_IDX;
-      if(me>=0){
-        trackSent=true;
-        TRACK.result(roundWins[me]===maxW?(ws.length>1?'draw':'win'):'loss');
-      }
+    const {maxW,winners}=standings();
+    const me=MODE==='cpu'?0:(MODE==='online'?LOCAL_IDX:-1);
+    // exactly one result per finished match, only for a single local human
+    if(MODE!=='local'&&!trackSent&&window.TRACK&&TRACK.result&&me>=0){
+      trackSent=true;
+      TRACK.result(roundWins[me]===maxW?(winners.length>1?'draw':'win'):'loss');
     }
     if(typeof SND!=='undefined'){
       SND.stopBGM();
-      const me=MODE==='cpu'?0:(MODE==='online'?LOCAL_IDX:-1);
       if(me<0) SND.sfx.win();
       else SND.sfx[roundWins[me]===maxW?'win':'lose']();
     }
+  }
+  paintResult();
+  showScreen('scr-result');
+}
+
+// Pure re-render of the result screen (also used after a language switch).
+function paintResult(){
+  const isEnd=roundNum>=TOTAL_ROUNDS;
+  const btn=document.getElementById('result-next-btn');
+  if(isEnd){
+    const {winners}=standings();
+    document.getElementById('result-title').textContent=
+      winners.length>1?T('draw'):T('game_win',playerNames[winners[0]]);
+    btn.textContent=T('play_again');
+    btn.onclick=playAgain;
   } else {
     document.getElementById('result-title').textContent=T('round_n',roundNum);
     btn.textContent=T('next_round');
@@ -647,30 +960,34 @@ function showResult(){
   else btn.disabled=false;
   let html=`<tr><th></th><th>${T('wins_col')}</th></tr>`;
   for(let i=0;i<NUM_PLAYERS;i++){
-    html+=`<tr><td><span style="color:${PC[i]}">■</span> ${playerNames[i]}</td><td style="font-weight:bold">${roundWins[i]}</td></tr>`;
+    const gone=goneP.has(i)?' style="opacity:.4;text-decoration:line-through"':'';
+    html+=`<tr${gone}><td><span style="color:${PC[i]}">■</span> ${esc(playerNames[i])}</td><td style="font-weight:bold">${roundWins[i]}</td></tr>`;
   }
   document.getElementById('result-tbl').innerHTML=html;
-  showScreen('scr-result');
 }
 
 function nextRound(){
   if(MODE==='online'){
-    if(!IS_HOST)return;                      // guests wait for the host's 'round'
+    if(!IS_HOST||!RM_ROOM)return;            // guests wait for the host's 'round'
+    if(phase!=='roundend')return;            // double click guard
     roundNum++;
     const state=buildState();
-    sendToAll({type:'round',roundNum,roundWins:[...roundWins],state});
+    sendToAll({type:'round',roundNum,roundWins:[...roundWins],gone:[...goneP],shotNo,state});
     initRound(state);showScreen('scr-game');
     return;
   }
   roundNum++;initRound(null);showScreen('scr-game');
+  if(MODE==='cpu'&&cur>0){ clearTimeout(cpuTimer); cpuTimer=setTimeout(cpuTurn,600); }
 }
 function playAgain(){
   trackSent=false;
+  if(typeof SND!=='undefined'&&SND.startBGM) SND.startBGM('game');
   if(MODE==='online'){
-    if(!IS_HOST)return;
+    if(!IS_HOST||!RM_ROOM)return;
+    if(phase!=='gameend')return;
     roundNum=1;roundWins=[0,0,0,0];
     const state=buildState();
-    sendToAll({type:'round',roundNum,roundWins:[0,0,0,0],state});
+    sendToAll({type:'round',roundNum,roundWins:[0,0,0,0],gone:[...goneP],shotNo,state});
     initRound(state);showScreen('scr-game');
     return;
   }
@@ -680,26 +997,43 @@ function playAgain(){
 // ═══════════════════════════════════════════════════
 // PHYSICS
 // ═══════════════════════════════════════════════════
+// Fixed 60 Hz steps, independent of display refresh rate, so every client
+// runs the identical simulation (needed for the guest-side replay). A timer
+// backs up requestAnimationFrame so a hidden host tab still settles shots.
+const STEP_MS=1000/60;
+function isMoving(){return erasers.some(e=>e.alive&&(Math.abs(e.vx)+Math.abs(e.vy))>MIN_V);}
 function runPhysics(){
   cancelPhysics();
-  let broadcastTick=0;
-  function step(){
-    stepPhysics();
+  let last=performance.now(), acc=STEP_MS, total=0;
+  const guest=MODE==='online'&&!IS_HOST;
+  function tick(){
+    if(animRaf){cancelAnimationFrame(animRaf);animRaf=null;}
+    if(physTimer){clearTimeout(physTimer);physTimer=null;}
+    const now=performance.now(); acc+=Math.min(now-last,10000); last=now;
+    let n=Math.floor(acc/STEP_MS); acc-=n*STEP_MS;
+    if(guest&&netQ.length) n*=2;            // catch up when the host is already ahead
+    let moving=true;
+    for(let k=0;k<n&&moving;k++){ stepPhysics(); total++; moving=isMoving()&&total<3000; }
     render();
-    const moving=erasers.some(e=>e.alive&&(Math.abs(e.vx)+Math.abs(e.vy))>MIN_V);
-    if(moving){
-      animRaf=requestAnimationFrame(step);
-      // (no per-frame streaming over the relay — guest snaps to the settled state below)
-    } else {
-      erasers.forEach(e=>{e.vx=0;e.vy=0;e.av=0;});
-      render();
-      if(MODE==='online'&&IS_HOST) broadcastState();
-      advanceTurn();
+    if(moving){ schedule(); return; }
+    erasers.forEach(e=>{e.vx=0;e.vy=0;e.av=0;});
+    render();
+    if(guest){
+      // stay in 'sliding' until the host's settled state arrives; if it never
+      // does (flick lost / rejected), fall back to the last authoritative state
+      netBusy=false; const ep=netEpoch; clearTimeout(guestWatch);
+      guestWatch=setTimeout(()=>{ if(ep===netEpoch&&phase==='sliding'&&!netBusy&&!netQ.length&&lastAuth) applyNetState(lastAuth); },10000);
+      pumpNet(); return;
     }
+    advanceTurn();
   }
-  animRaf=requestAnimationFrame(step);
+  function schedule(){ animRaf=requestAnimationFrame(tick); physTimer=setTimeout(tick,120); }
+  schedule();
 }
-function cancelPhysics(){if(animRaf){cancelAnimationFrame(animRaf);animRaf=null;}}
+function cancelPhysics(){
+  if(animRaf){cancelAnimationFrame(animRaf);animRaf=null;}
+  if(physTimer){clearTimeout(physTimer);physTimer=null;}
+}
 
 function stepPhysics(){
   for(const e of erasers){
@@ -710,8 +1044,8 @@ function stepPhysics(){
     if(Math.hypot(e.vx,e.vy)<MIN_V){e.vx=0;e.vy=0;}
     if(e.x<FX-ER_R||e.x>FX+FW+ER_R||e.y<FY-ER_R||e.y>FY+FH+ER_R){
       e.alive=false; e.vx=0; e.vy=0;
-      lastFellMsg=T('fell',playerNames[e.player]);
-      setGameMsg(lastFellMsg);
+      lastFell=e.player;
+      setGameMsg(fellMsgFn(e.player));
       if(typeof SND!=='undefined') SND.sfx.fallOff();
     }
   }
@@ -743,31 +1077,66 @@ function collide(a,b){
 // ═══════════════════════════════════════════════════
 // CPU AI
 // ═══════════════════════════════════════════════════
+// Difficulty: aim noise (rad), power noise, and targeting smartness.
+const CPU_LV={
+  easy:  {aim:.75, pow:.40, smart:false, miss:.3},
+  normal:{aim:.38, pow:.22, smart:false, miss:0},
+  hard:  {aim:.07, pow:.07, smart:true,  miss:0},
+};
+function setCpuDiff(v){
+  if(!CPU_LV[v]) return; CPU_DIFF=v;
+  try{localStorage.setItem('keshibato_cpu_diff',v);}catch(_){}
+}
+// distance from (x,y) along unit (dx,dy) until the eraser is off the field
+function edgeDist(x,y,dx,dy){
+  let t=Infinity;
+  if(dx>1e-6) t=Math.min(t,(FX+FW+ER_R-x)/dx); else if(dx<-1e-6) t=Math.min(t,(FX-ER_R-x)/dx);
+  if(dy>1e-6) t=Math.min(t,(FY+FH+ER_R-y)/dy); else if(dy<-1e-6) t=Math.min(t,(FY-ER_R-y)/dy);
+  return Math.max(0,t);
+}
 function cpuTurn(){
-  if(phase!=='aiming'||cur===0) return;
-  // Find my best eraser (nearest to any enemy)
+  cpuTimer=null;
+  if(MODE!=='cpu'||phase!=='aiming'||cur===0) return;
+  const lv=CPU_LV[CPU_DIFF]||CPU_LV.normal;
   const myErasers=erasers.map((e,i)=>({...e,i})).filter(e=>e.alive&&e.player===cur);
   if(!myErasers.length) return;
-  let target=null, tDist=Infinity, bestMyIdx=myErasers[0].i;
+  const k=(1-FRIC)/FRIC;          // speed lost per px travelled (approx.)
+  let best=null;
   for(const me of myErasers){
     for(const e of erasers){
       if(!e.alive||e.player===cur) continue;
-      const d=Math.hypot(e.x-me.x,e.y-me.y);
-      if(d<tDist){tDist=d;target=e;bestMyIdx=me.i;}
+      const d=Math.hypot(e.x-me.x,e.y-me.y)||1;
+      let score=d, power;
+      if(lv.smart){
+        // power needed for the target to slide past the edge after the hit
+        const ux=(e.x-me.x)/d, uy=(e.y-me.y)/d;
+        const vT=(edgeDist(e.x,e.y,ux,uy)+8)*k;
+        const vHit=vT/((1+REST)/2);
+        const v=vHit+Math.max(0,d-ER_R*2)*k;
+        power=Math.min(1,v/MAX_SPD*1.15+.05);
+        // don't fly off ourselves: the shooter keeps (1-REST)/2 of its speed
+        const selfRun=(vHit*(1-REST)/2)/k, selfEdge=edgeDist(e.x,e.y,ux,uy)+d;
+        score=(v/MAX_SPD>1?3:0)+power+(selfRun>selfEdge?2:0)+d/1000;
+      } else {
+        power=Math.min(1,d/(FW*.48)+.2);
+      }
+      if(!best||score<best.score) best={score,me,e,d,power};
     }
   }
-  const me=erasers[bestMyIdx];
   let angle,power;
-  if(target){
-    const baseAngle=Math.atan2(target.y-me.y,target.x-me.x);
-    angle=baseAngle+(Math.random()-.5)*.38;
-    power=Math.min(1,tDist/(FW*.48)+.2)+(Math.random()-.5)*.22;
+  if(best){
+    let tgt=best.e;
+    if(lv.miss&&Math.random()<lv.miss){ // easy: sometimes picks any enemy
+      const en=erasers.filter(e=>e.alive&&e.player!==cur); tgt=en[Math.floor(Math.random()*en.length)];
+    }
+    angle=Math.atan2(tgt.y-best.me.y,tgt.x-best.me.x)+(Math.random()-.5)*lv.aim;
+    power=best.power+(Math.random()-.5)*lv.pow;
     power=Math.max(.3,Math.min(1,power));
   } else {
     angle=Math.random()*Math.PI*2;
     power=.5+Math.random()*.4;
   }
-  doFlick(angle,power,bestMyIdx);
+  doFlick(angle,power,best?best.me.i:myErasers[0].i);
 }
 
 // ═══════════════════════════════════════════════════
@@ -970,7 +1339,15 @@ function onUp(e){
   const angle=Math.atan2(dy,dx)+Math.PI;
   const power=Math.min(dist/MAX_DRAG,1);
   if(MODE==='online'&&!IS_HOST){
-    rmSend({type:'flick',angle,power,erIdx});   // guest sends its flick to the host
+    if(netBusy||netQ.length){render();return;}   // still catching up with the host
+    // send the flick to the host, and play it locally right away with the same
+    // spin so the motion shows without waiting for the relay round trip
+    const av=(Math.random()-.5)*.06*(power*2+1);
+    rmSend({type:'flick',angle,power,erIdx,av,round:roundNum,shot:shotNo});
+    predictedFlick=shotNo;
+    netBusy=true;
+    doFlick(angle,power,erIdx,av);
+    if(phase!=='sliding') netBusy=false;
   } else {
     doFlick(angle,power,erIdx);
   }
@@ -993,13 +1370,19 @@ function showScreen(id){
   document.getElementById(id).classList.add('active');
 }
 function showTitle(){
-  if(peer){peer.destroy();peer=null;}
-  cancelPhysics();
+  if(MODE==='online'&&RM_ROOM){ leaveOnline(); return; }
+  cancelPhysics(); clearTimeout(resultTimer); clearTimeout(cpuTimer);
+  drag.active=false;
   showScreen('scr-title');
+}
+function quitGame(){
+  if(MODE==='online') leaveOnline(); else showTitle();
 }
 function showSetup(mode){
   MODE=mode;
   document.getElementById('setup-count-row').style.display=mode==='local'?'block':'none';
+  document.getElementById('setup-diff-row').style.display=mode==='cpu'?'block':'none';
+  document.getElementById('sel-diff').value=CPU_DIFF;
   NUM_PLAYERS=mode==='cpu'?2:2;
   showScreen('scr-setup');
 }
@@ -1010,11 +1393,13 @@ function startLocal(){
   roundNum=1; roundWins=[0,0,0,0]; trackSent=false;
   playerNames=Array.from({length:NUM_PLAYERS},(_,i)=>
     MODE==='cpu'?(i===0?T('player_n',1):T('cpu')):T('player_n',i+1));
+  goneP=new Set(); shotNo=0;
   initRound(null);
   showScreen('scr-game');
-  if(MODE==='cpu'&&cur>0) setTimeout(cpuTurn,600);
+  if(MODE==='cpu'&&cur>0){ clearTimeout(cpuTimer); cpuTimer=setTimeout(cpuTurn,600); }
 }
 function showOnlineScreen(){
+  if(RM_ROOM) leaveOnline();
   MODE='online';
   document.getElementById('ol-entry').style.display='flex';
   document.getElementById('ol-entry').style.flexDirection='column';
@@ -1024,14 +1409,24 @@ function showOnlineScreen(){
   document.getElementById('ol-lobby').style.display='none';
   showScreen('scr-online');
 }
-function setOlMsg(s){document.getElementById('ol-msg').textContent=s;}
+// Status setters take a string or a function that builds it; the function is
+// kept so a language switch can re-render the current message.
+let olMsgFn=null, gameMsgFn=null;
+function setOlMsg(s){ olMsgFn=typeof s==='function'?s:null; document.getElementById('ol-msg').textContent=olMsgFn?s():s; }
 function updateTurnBanner(){
   const el=document.getElementById('turn-banner');
   if(phase!=='aiming'){el.textContent='';return;}
   el.textContent=isMyTurn()?T('your_turn'):T('turn_of',playerNames[cur]);
   el.style.color=isMyTurn()?'#ffd700':'#aaa';
 }
-function setGameMsg(s){document.getElementById('game-msg').textContent=s;}
+function setGameMsg(s){ gameMsgFn=typeof s==='function'?s:null; document.getElementById('game-msg').textContent=gameMsgFn?s():s; }
+function refreshMsgs(){
+  if(olMsgFn) document.getElementById('ol-msg').textContent=olMsgFn();
+  if(gameMsgFn) document.getElementById('game-msg').textContent=gameMsgFn();
+}
+function fellMsgFn(pi){ const nm=playerNames[pi]; return ()=>T('fell',nm); }
+function roundMsgFn(){ const w=lastWinner, nm=playerNames[w], r=roundNum;
+  return ()=>w>=0?T('round_win',nm,r):T('draw'); }
 
 // ═══════════════════════════════════════════════════
 // INIT

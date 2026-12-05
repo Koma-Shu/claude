@@ -8,10 +8,27 @@
   <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
   <script src="../../netplay.js"></script>
+  <script src="../../gamekit.js"></script>
   <style>
     *{margin:0;padding:0;box-sizing:border-box}
+    html,body{width:100%;height:100%}
     body{background:#1a0a00;overflow:hidden;font-family:'Hiragino Sans','Meiryo','Segoe UI',sans-serif}
-    canvas{display:block}
+    canvas{display:block;width:100vw;height:100vh;touch-action:none}
+    #mc-bar{position:fixed;top:10px;left:10px;z-index:20;display:flex;flex-wrap:wrap;gap:6px;
+      max-width:calc(100vw - 130px);align-items:center}
+    #mc-bar button,#mc-diff button{font-size:13px;font-weight:bold;border:1px solid rgba(255,200,100,.25);border-radius:8px;
+      cursor:pointer;padding:6px 11px;color:#f5e6c8;background:#3a2410;line-height:1.2;font-family:inherit}
+    #mc-bar button:hover,#mc-diff button:hover{border-color:rgba(255,220,120,.7)}
+    #mc-bar button.sel{background:#c2410c;border-color:#f59e0b;color:#fff}
+    #mc-bar .mc-new{background:#0f766e;border-color:#14b8a6;color:#fff}
+    #mc-bar .mc-leave{background:#991b1b;border-color:#ef4444;color:#fff}
+    #mc-bar .mc-rematch{background:#0f766e;border-color:#14b8a6;color:#fff}
+    #mc-bar button[hidden],#mc-diff[hidden]{display:none}
+    #mc-diff{position:fixed;left:50%;transform:translateX(-50%);z-index:10;display:flex;gap:6px;align-items:center;
+      color:rgba(230,200,140,.75);font-size:12px;white-space:nowrap}
+    #mc-diff button{font-size:12px;padding:5px 12px;background:#374151;border-color:transparent;color:#fff}
+    #mc-diff button.sel{background:#c2410c}
+    @media (max-width:420px){#mc-bar button{font-size:12px;padding:6px 8px}}
   </style>
 </head>
 <body>
@@ -19,40 +36,41 @@
 <script>
 /* Kalah rules:
    Board: 2×6 pits + 2 stores. p1 owns pits[0..5], store[0]; p2 owns pits[6..11], store[1].
-   Pits index: p1 left→right = 0..5, p2 right→left = 6..11.
-   Seed distribution: counterclockwise = p1: 0→1→..→5→store0→(skip p2 store)→p2 pits 6..11 loop.
+   Seed distribution: counterclockwise, skipping the opponent's store.
    Free turn: last seed lands in own store.
    Capture: last seed in own empty pit → take it + opposite pit's seeds.
    End: when one player's 6 pits are all empty. Other collects theirs.
 */
 const PITS=6;
-// Board positions: indices 0-5 = p1 pits (left to right), 6 = p1 store,
-//                            7-12 = p2 pits (right to left), 13 = p2 store
-// Travelling counterclockwise: p1 plays 0→1→..5→6(store)→7→8→..12→0...
-// p2 plays 7→8→..12→13(store)→0→1→..5→7...
-// Opposite of pit i (0-5): pit (12-i) in positions 7-12 → pos 7+5-i = 12-i
-// Actually let me use a flat array of 14 slots:
-//   slots[0..5]  = p1 pits
-//   slots[6]     = p1 store (kalah)
-//   slots[7..12] = p2 pits (index 7 is rightmost from p2's view = across from slots[5])
-//   slots[13]    = p2 store
+// Flat array of 14 slots:
+//   slots[0..5]  = p1 pits (bottom row, left to right)
+//   slots[6]     = p1 store (kalah, right)
+//   slots[7..12] = p2 pits (top row, right to left; slot 7 is across from slot 5)
+//   slots[13]    = p2 store (left)
 // CCW traversal: 0→1→2→3→4→5→6→7→8→9→10→11→12→13→0→...
-// Opposite: slot[i] (0-5) ↔ slot[12-i] (from 12 down to 7)
+// Opposite: slot i ↔ slot 12-i (for 0-5 and 7-12)
 
 let seeds, turn, gameOver, winner, animating;
 let movingSeeds=[], captureFlash=0;
-let scores={p1:0,p2:0}, mode='cpu', cpuPending=false;
-let lang=localStorage.getItem('lang')||'ja';
+let scores={p1:0,p2:0}, cpuPending=false;
+let lang=localStorage.getItem('lang')==='en'?'en':'ja';
 let difficulty=localStorage.getItem('mancala_diff')||'medium';
 if(difficulty==='normal')difficulty='medium'; // legacy value from old button bug
-function cpuDepth(){return difficulty==='easy'?3:difficulty==='medium'?5:8;}
+if(!['easy','medium','hard'].includes(difficulty))difficulty='medium';
+function cpuDepth(){return difficulty==='easy'?2:difficulty==='medium'?5:8;}
 let lastTs=0, pulse=0;
 let highlightPit=-1;
+let boardGen=0;        // bumped on every new board; stale timers/animations check it
+let endHandled=false;  // result (score/sound/TRACK) recorded for this game
+let endAt=0;           // time the game ended (prevents an accidental restart tap)
 
 // Multiplayer state
 let gameMode='solo'; // 'solo'|'local2p'|'online'
 let myIdx=0; // 0=p1, 1=p2
 let onlineRole=null,roomId=null,onlineSeq=-1,sbar=null;
+let round=0;          // online game number (host bumps it for a rematch)
+let oppLeft=false;
+let serverSeq=-1; // highest seq seen on the server (polls) or written by us
 
 const STR={
   title:{ja:'マンカラ',en:'Mancala'},
@@ -69,43 +87,59 @@ const STR={
   freeTurn:{ja:'もう一度！',en:'Free turn!'},
   capture:{ja:'奪取！',en:'Capture!'},
   youWin:{ja:'あなたの勝ち！',en:'You Win!'},
+  youLose:{ja:'あなたの負け…',en:'You Lose…'},
   cpuWin:{ja:'CPUの勝ち！',en:'CPU Wins!'},
   p1Win:{ja:'プレイヤー1の勝ち！',en:'Player 1 Wins!'},
   p2Win:{ja:'プレイヤー2の勝ち！',en:'Player 2 Wins!'},
   draw:{ja:'引き分け！',en:'Draw!'},
-  tap:{ja:'タップして再スタート',en:'Tap to restart'},
-  modeVs:{ja:'2人対戦',en:'2P Mode'},
+  tap:{ja:'タップでもう一度',en:'Tap to play again'},
+  tapRematch:{ja:'タップ または「再戦」で次のゲーム',en:'Tap or press "Rematch" for the next game'},
+  waitHost:{ja:'ホストの再戦を待っています…',en:'Waiting for the host to start a rematch…'},
+  oppLeft:{ja:'相手が退出しました',en:'Opponent left the game'},
+  handoffHint:{ja:'タップして手番を始める',en:'Tap to start your turn'},
+  lastGame:{ja:'前のゲーム',en:'Last game'},
   modeCpu:{ja:'CPU対戦',en:'vs CPU'},
   local2p:{ja:'ローカル2P',en:'Local 2P'},
   online:{ja:'オンライン',en:'Online'},
+  newGame:{ja:'新しいゲーム',en:'New Game'},
+  rematch:{ja:'再戦',en:'Rematch'},
   leave:{ja:'退出',en:'Leave'},
-  back:{ja:'戻る',en:'Back'},
   easy:{ja:'弱',en:'Easy'},normal:{ja:'普通',en:'Normal'},hard:{ja:'強',en:'Hard'},diff:{ja:'難易度',en:'Difficulty'},
-  rules:{ja:'自分の穴を選んで種を配ろう',en:'Choose a pit to sow seeds'},
+  rules:{ja:'自分の穴を選んで反時計回りに種を配ろう',en:'Pick one of your pits to sow seeds counter-clockwise'},
 };
 const t=k=>(STR[k]?.[lang])||k;
 
 const canvas=document.getElementById('c');
 const ctx=canvas.getContext('2d');
-let CW,CH, PIT_R, PIT_GAP, STORE_R, BX,BY, BW,BH;
+let CW,CH, PIT_R, PIT_GAP, STORE_R, BX,BY, BW,BH, FU;
 
 // Colors for seeds — warm earthy tones
 const SEED_COLORS=['#c8440a','#e8a020','#d47030','#f0c060','#b83010','#dc6030'];
 
 function resize(){
-  CW=canvas.width=window.innerWidth;
-  CH=canvas.height=window.innerHeight;
-  // Board dimensions
-  const maxW=Math.min(CW*0.92, 900);
-  const maxH=Math.min(CH*0.55, 300);
-  // 2 stores + 6 pits + gaps on each side
-  PIT_R=Math.floor(Math.min(maxW/(PITS*2.6+3), maxH/2.3));
+  const dpr=Math.min(window.devicePixelRatio||1,3);
+  CW=window.innerWidth;CH=window.innerHeight;
+  canvas.width=Math.round(CW*dpr);canvas.height=Math.round(CH*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  // Board: gap|store|gap|6 pits (5 gaps)|gap|store|gap  → width = 4·STORE_R + 12·PIT_R + 9·PIT_GAP
+  //        = (4·1.35 + 12 + 9·0.35)·PIT_R ≈ 20.55·PIT_R;  height = 4·PIT_R + 4·PIT_GAP = 5.4·PIT_R
+  const maxW=Math.min(CW*0.96, 1000);
+  const maxH=Math.min(CH*0.5, 380);
+  PIT_R=Math.max(8,Math.floor(Math.min(maxW/20.6, maxH/5.4)));
+  // Vertical budget: toolbar row + title/score above the board, status/hint/difficulty bar below.
+  // Text unit FU never gets unreadably small on phones.
+  const topNeed=f=>48+f*2.7, botNeed=f=>f*2.75+38;
+  const fit=r=>{const f=Math.max(r,26);return topNeed(f)+4*r+4*Math.floor(r*0.35)+botNeed(f)<=CH;};
+  while(PIT_R>8&&!fit(PIT_R))PIT_R--;
   PIT_GAP=Math.floor(PIT_R*0.35);
   STORE_R=Math.floor(PIT_R*1.35);
-  BW=2*STORE_R + PITS*(2*PIT_R) + (PITS+1)*PIT_GAP + 2*PIT_GAP;
-  BH=2*(2*PIT_R+PIT_GAP)+PIT_GAP*2;
+  BW=4*STORE_R + PITS*(2*PIT_R) + 9*PIT_GAP;
+  BH=4*PIT_R+4*PIT_GAP;
+  FU=Math.max(PIT_R,26);
   BX=Math.floor((CW-BW)/2);
-  BY=Math.floor((CH-BH)/2);
+  const top=topNeed(FU), spare=CH-top-botNeed(FU)-BH;
+  BY=spare>=0?Math.floor(top+spare/2):Math.floor((CH-BH)/2);
+  placeDiff();
 }
 
 function initBoard(){
@@ -116,15 +150,19 @@ function initBoard(){
   turn=0; // 0=p1, 1=p2
   gameOver=false; winner=-1; animating=false;
   movingSeeds=[]; captureFlash=0; cpuPending=false; pulse=0;
-  highlightPit=-1; statusMsg=''; freeTurnMsg=0;
+  animQueue=[]; animDone=null; animT=0;
+  highlightPit=-1; statusKey=''; freeTurnMsg=0;
+  endHandled=false; endAt=0;
+  boardGen++;
+  if(gameMode==='local2p')myIdx=0;
+  if(typeof refreshBar==='function')refreshBar();
 }
 
+// Online guest (p2) sees the board rotated 180°, so their own row is at the bottom
+function flipped(){return gameMode==='online'&&myIdx===1;}
 // Returns the pit slot position on canvas
 function pitPos(slot){
-  // slots 0-5: p1 row (bottom), left-to-right
-  // slots 7-12: p2 row (top), right-to-left (slot 7 across from slot 5)
-  // slot 6: p1 store (right)
-  // slot 13: p2 store (left)
+  if(flipped()&&slot>=0&&slot<14)slot=(slot+7)%14;
   const pitsStartX = BX + PIT_GAP*2 + STORE_R*2;
   const p1Y = BY + BH - PIT_R - PIT_GAP;
   const p2Y = BY + PIT_R + PIT_GAP;
@@ -144,23 +182,20 @@ function pitPos(slot){
   return {x:0,y:0};
 }
 
-function oppositePit(slot){
-  // slot 0-5 ↔ slot 12-7 (slot 0 ↔ 12, slot 1 ↔ 11, ..., slot 5 ↔ 7)
-  if(slot>=0&&slot<PITS) return 12-slot;
-  if(slot>=7&&slot<13)  return 12-(slot-7+7-7); // = 12-(slot-7)
-  return -1;
+// Slots a sowing from `slot` by `player` passes through, in order.
+function sowPath(b, slot, player){
+  const skipStore=player===0?13:6;
+  const out=[];
+  let cur=slot, n=b[slot];
+  while(n>0){
+    cur=(cur+1)%14;
+    if(cur===skipStore) cur=(cur+1)%14;
+    out.push(cur);n--;
+  }
+  return out;
 }
 
-// Actually: slot i (0-5) opposite is slot (12-i) no...
-// Let me think: pit 0 (p1 leftmost) ↔ pit 12 (p2 rightmost from board view, slot 7 = across slot 5)
-// slot 7 is across slot 5, slot 8 across slot 4, ..., slot 12 across slot 0
-// So slot i (0-5) ↔ slot (12-i)
-// And slot (7..12) ↔ slot (12 - (slot-7)) = 12-slot+7 = 19-slot? No.
-// slot 7 ↔ slot 5: 12-7=5 ✓
-// slot 12 ↔ slot 0: 12-12=0 ✓
-// So: opposite(slot) = 12-slot for 0-5 and 7-12
-
-// Move: player p picks slot. Returns {type: 'normal'|'freeTurn'|'capture', board}
+// Move: player p picks slot. Returns {nb, result:'normal'|'freeTurn'|'capture', lastSlot}
 function doMove(b, slot, player){
   const nb=[...b];
   let n=nb[slot];
@@ -176,10 +211,10 @@ function doMove(b, slot, player){
   // Last seed in own store → free turn
   const ownStore = player===0 ? 6 : 13;
   if(cur===ownStore) return {nb, result:'freeTurn', lastSlot:cur};
-  // Last seed in own empty pit (before sowing it was 1, meaning it was empty before) → capture
+  // Last seed in own pit that was empty before → capture
   const ownPits = player===0 ? [0,1,2,3,4,5] : [7,8,9,10,11,12];
   if(ownPits.includes(cur) && nb[cur]===1){
-    const opp = 12-cur; // for p1: opp 0..5 → 12..7; for p2: opp 7..12 → 5..0
+    const opp = 12-cur;
     if(nb[opp]>0){
       nb[ownStore]+=nb[cur]+nb[opp];
       nb[cur]=0;nb[opp]=0;
@@ -206,20 +241,12 @@ function validMoves(b, player){
   return pits.filter(i=>b[i]>0);
 }
 
-// ── AI (minimax depth 8) ─────────────────────────────────────────
-function evalBoard(b, p){
-  // Difference in store seeds, favoring player p
-  const s0=b[6], s1=b[13];
-  return p===0 ? s0-s1 : s1-s0;
-}
-
+// ── AI (alpha-beta minimax; score = p1 store − p2 store) ─────────
 function minimaxM(b, depth, alpha, beta, player, maximizing){
   const fin=checkGameOver(b);
   if(fin||depth===0){
     const fb=fin||b;
-    const score=fb[6]-fb[13];
-    // Return from p1's perspective always
-    return [null, score];
+    return [null, fb[6]-fb[13]];
   }
   const moves=validMoves(b,player);
   if(moves.length===0) return [null, b[6]-b[13]];
@@ -251,12 +278,20 @@ function minimaxM(b, depth, alpha, beta, player, maximizing){
   }
 }
 
+function cpuChoose(){
+  const vm=validMoves(seeds,1);
+  if(!vm.length)return null;
+  // Easy: shallow search and an occasional casual move
+  if(difficulty==='easy'&&Math.random()<0.3)return vm[Math.floor(Math.random()*vm.length)];
+  const[mv]=minimaxM(seeds,cpuDepth(),-Infinity,Infinity,1,false);
+  return mv;
+}
+
 // ── Animation system ─────────────────────────────────────────────
-// Each moving seed: {x,y, tx,ty, t,dur, color, slot (destination)}
-let animQueue=[], animPhase=0, pendingResult=null;
+// Each moving seed: {x,y, tx,ty, startT,dur, color, slot (destination)}
+let animQueue=[], animDone=null, animT=0;
 
 function animateSow(fromSlot, toSlots, onDone){
-  // toSlots: array of slot indices in sowing order
   const fp=pitPos(fromSlot);
   let delay=0;
   const newAnims=[];
@@ -267,20 +302,18 @@ function animateSow(fromSlot, toSlots, onDone){
       y:fp.y+(Math.random()-.5)*PIT_R*0.5,
       tx:tp.x+(Math.random()-.5)*PIT_R*0.6,
       ty:tp.y+(Math.random()-.5)*PIT_R*0.6,
-      startT:delay, dur:0.22+i*0.0,
-      t:0, done:false,
+      startT:delay, dur:0.22,
+      done:false,
       color:SEED_COLORS[i%SEED_COLORS.length],
       slot:sl
     });
-    delay+=0.12;
+    delay+=Math.max(0.05,0.12-toSlots.length*0.004);
   });
   animQueue=newAnims;
+  animT=0;
   animating=true;
   animDone=onDone;
 }
-
-let animDone=null;
-let animT=0;
 
 function updateAnims(dt){
   if(!animating)return;
@@ -309,137 +342,216 @@ function updateAnims(dt){
 }
 
 // ── Player action ─────────────────────────────────────────────────
-let statusMsg='', freeTurnMsg=0;
+let statusKey='', freeTurnMsg=0;
 
 function isMyTurn(){
   if(gameMode==='solo')return turn===0;
   return turn===myIdx;
 }
+function canHumanMove(){
+  return !animating&&!gameOver&&!cpuPending&&!oppLeft&&isMyTurn()&&!document.querySelector('.np-ov');
+}
 
 function playerMove(slot){
-  if(animating||gameOver||cpuPending)return;
+  if(!canHumanMove())return;
   const vm=validMoves(seeds,turn);
   if(!vm.includes(slot))return;
-  if(gameMode==='solo'&&turn===1)return;
-  if(gameMode==='online'&&!isMyTurn())return;
-  if(gameMode==='local2p'&&turn!==myIdx)return;
-
   executeMove(slot);
 }
 
-function executeMove(slot){
-  // Build sow sequence for animation
-  let n=seeds[slot];
-  const skipStore=turn===0?13:6;
-  const sowSlots=[];
-  let cur=slot;
-  let tmp=n;
-  while(tmp>0){
-    cur=(cur+1)%14;
-    if(cur===skipStore) cur=(cur+1)%14;
-    sowSlots.push(cur);
-    tmp--;
-  }
+function flash(key){statusKey=key;freeTurnMsg=90;}
 
-  const oldSeeds=[...seeds];
-  const {nb,result}=doMove(seeds,slot,turn);
+function executeMove(slot){
+  const mover=turn, gen=boardGen;
+  const sowSlots=sowPath(seeds,slot,mover);
+  const {nb,result}=doMove(seeds,slot,mover);
+  // Hide the seeds being picked up while they fly
+  seeds=[...seeds];seeds[slot]=0;
 
   SND.sfx.draw?.();
 
   animateSow(slot, sowSlots, ()=>{
+    if(gen!==boardGen)return;
     seeds=nb;
     SND.sfx.discard?.();
 
-    // Check game over
     const fin=checkGameOver(seeds);
     if(fin){
       seeds=fin;
       gameOver=true;
-      SND.stopBGM?.();
-      if(seeds[6]>seeds[13]){
-        winner=0;
-        if(mode==='cpu'){scores.p1++;SND.sfx.win?.();}
-        else{scores.p1++;SND.sfx.pointWin?.();}
-      }else if(seeds[13]>seeds[6]){
-        winner=1;
-        if(mode==='cpu'){scores.p2++;SND.sfx.lose?.();}
-        else{scores.p2++;SND.sfx.pointWin?.();}
-      }else{
-        winner=-2; // draw
-        SND.sfx.point?.();
-      }
+      winner=seeds[6]>seeds[13]?0:seeds[13]>seeds[6]?1:-2;
+      onGameEnd();
+      if(gameMode==='online')pushOnline({slot,by:mover});
       return;
     }
 
     if(result==='freeTurn'){
-      statusMsg=t('freeTurn'); freeTurnMsg=120;
+      flash('freeTurn');
       SND.sfx.coin?.();
-      afterTurnChange();
-    }else if(result==='capture'){
-      statusMsg=t('capture'); freeTurnMsg=120;
-      SND.sfx.pointWin?.();
-      turn=1-turn;
-      afterTurnChange();
     }else{
+      if(result==='capture'){flash('capture');SND.sfx.pointWin?.();}
       turn=1-turn;
-      afterTurnChange();
     }
+    afterTurnChange({slot,by:mover});
   });
 }
 
-function afterTurnChange(){
-  if(gameOver){
-    if(gameMode==='online')pushOnline();
-    return;
+// Score, sound and the one TRACK.result for a finished game.
+function onGameEnd(){
+  if(endHandled)return;
+  endHandled=true;endAt=performance.now();
+  SND.stopBGM?.();
+  if(winner===0)scores.p1++;
+  else if(winner===1)scores.p2++;
+  if(gameMode==='local2p'){ // pass-and-play: no single local player → never tracked
+    if(winner>=0)SND.sfx.pointWin?.();else SND.sfx.point?.();
+    refreshBar();return;
   }
+  const me=gameMode==='online'?myIdx:0;
+  const res=winner===-2?'draw':winner===me?'win':'loss';
+  if(res==='win')SND.sfx.win?.();else if(res==='loss')SND.sfx.lose?.();else SND.sfx.point?.();
+  try{window.TRACK&&TRACK.result(res);}catch(e){}
+  refreshBar();
+}
+
+function afterTurnChange(mv){
   if(gameMode==='online'){
-    pushOnline();
+    pushOnline(mv);
     return;
   }
+  if(gameOver)return;
   if(gameMode==='solo'&&turn===1&&!cpuPending){
     scheduleCPU();
   } else if(gameMode==='local2p'&&!isMyTurn()){
-    const name=turn===0?t('p1'):t('p2');
-    NETPLAY.showHandoff(name,lang,()=>{myIdx=turn;});
-  } else if(gameMode==='online'){
-    if(sbar)sbar.set(isMyTurn()?t('yourTurn'):t('oppTurn'));
+    const gen=boardGen,who=turn;
+    NETPLAY.showHandoff(who===0?t('p1'):t('p2'),lang,()=>{handoffOv=null;if(gen===boardGen&&gameMode==='local2p')myIdx=who;});
+    const ovs=document.querySelectorAll('.np-ov');
+    handoffOv=ovs[ovs.length-1]||null;
+    if(handoffOv){handoffOv.dataset.who=who;localizeHandoff();}
   }
 }
 
-// ── Online helpers ────────────────────────────────────────────────
-function getState(){
-  return{seeds:[...seeds],turn,gameOver,winner,seq:++onlineSeq};
+// The shared hand-over screen says "see your hand"; Mancala has no hidden hand.
+let handoffOv=null;
+function localizeHandoff(){
+  if(!handoffOv||!handoffOv.isConnected){handoffOv=null;return;}
+  const who=+handoffOv.dataset.who;
+  const nm=handoffOv.querySelector('.np-handoff-name'),hint=handoffOv.querySelector('.np-handoff-hint');
+  if(nm)nm.textContent=(who===0?t('p1'):t('p2'))+(lang==='en'?'\'s turn':' の番です');
+  if(hint)hint.textContent=t('handoffHint');
 }
 
-async function pushOnline(){
-  try{await NETPLAY.pushState(roomId,getState());}catch(e){console.error(e);}
-  if(sbar)sbar.set(isMyTurn()?t('yourTurn'):t('oppTurn'));
+// ── Online helpers ────────────────────────────────────────────────
+// Each push carries the move that produced it (mv) and the seq it was based on (from),
+// so the receiver can replay the sowing animation instead of jumping.
+function getState(mv){
+  const from=onlineSeq;
+  ++onlineSeq;if(onlineSeq>serverSeq)serverSeq=onlineSeq;
+  return{seeds:[...seeds],turn,gameOver,winner,round,mv:mv||null,from,seq:onlineSeq};
+}
+
+async function pushOnline(mv,extra){
+  const st=Object.assign(getState(mv),extra||{});
+  updateSbar();
+  try{await NETPLAY.pushState(roomId,st);}catch(e){console.error(e);}
+}
+
+function updateSbar(){
+  if(!sbar||gameMode!=='online')return;
+  if(oppLeft)sbar.set(t('oppLeft'));
+  else if(gameOver)sbar.set(onlineRole==='host'?t('tapRematch'):t('waitHost'));
+  else sbar.set(isMyTurn()?t('yourTurn'):t('oppTurn'));
 }
 
 function applyState(st){
-  seeds=[...st.seeds];turn=st.turn;gameOver=st.gameOver;winner=st.winner;
+  seeds=[...st.seeds];turn=st.turn;gameOver=!!st.gameOver;winner=st.winner;
   onlineSeq=st.seq;
-  if(gameOver){SND.stopBGM?.();}
+  if(gameOver)onGameEnd();
+  updateSbar();refreshBar();
+}
+
+// The opponent left (left marker / closed status) or the room vanished: end the online
+// game here. No TRACK for an abandoned game (neither side records one).
+function onOppLeft(del){
+  if(gameMode!=='online'||oppLeft)return;
+  oppLeft=true;
+  NETPLAY.stopPoll();
+  GAMEKIT.toast(t('oppLeft'),3500);
+  if(del&&roomId)NETPLAY.deleteRoom(roomId);
+  updateSbar();refreshBar();
 }
 
 function onPoll(room){
-  if(!room.state||room.state.seq<=onlineSeq)return;
-  applyState(room.state);
-  if(sbar)sbar.set(isMyTurn()?t('yourTurn'):t('oppTurn'));
-  // CPU turn (host only) - not applicable in online since both are human
+  if(gameMode!=='online'||!roomId)return;
+  const st=room.state;
+  if(!st)return;
+  if(typeof st.seq==='number'&&st.seq>serverSeq)serverSeq=st.seq;
+  // A leave notice wins over everything else, whatever its seq (the leaver may not
+  // have seen our latest move yet) and even mid-animation.
+  // status 'closed' is set alongside it and survives a racing pushState (state only).
+  if(((st.left!=null&&st.left!==myIdx)||room.status==='closed')&&!oppLeft){
+    if(typeof st.seq==='number')onlineSeq=Math.max(onlineSeq,st.seq);
+    onOppLeft(true);
+    return;
+  }
+  if(!(st.seq>onlineSeq))return;
+  if(animating)return; // finish the current animation; the next poll picks this up
+  if((st.round||0)!==round){ // host started a rematch
+    // If the host ended the game and rematched before we polled the final state,
+    // settle the previous game first (result screen data, score, TRACK).
+    const pv=st.prev;
+    if(pv&&pv.round===round&&!endHandled&&Array.isArray(pv.seeds)){
+      seeds=[...pv.seeds];gameOver=true;winner=pv.winner;
+      onGameEnd();
+      const me=myIdx;
+      const res=winner===-2?t('draw'):winner===me?t('youWin'):t('youLose');
+      GAMEKIT.toast(`${t('lastGame')}: ${res}  ${seeds[me===0?6:13]} - ${seeds[me===0?13:6]}`,4000);
+    }
+    round=st.round||0;
+    initBoard();
+    applyState(st);
+    SND.startBGM?.('mahjong');
+    return;
+  }
+  const mv=st.mv;
+  if(mv&&st.from===onlineSeq&&mv.by!==myIdx&&seeds[mv.slot]>0&&turn===mv.by){
+    // Replay the opponent's sowing on our board, then adopt the authoritative state.
+    onlineSeq=st.seq;
+    const gen=boardGen;
+    const {result}=doMove(seeds,mv.slot,mv.by);
+    const path=sowPath(seeds,mv.slot,mv.by);
+    seeds=[...seeds];seeds[mv.slot]=0;
+    SND.sfx.draw?.();
+    animateSow(mv.slot,path,()=>{
+      if(gen!==boardGen)return;
+      SND.sfx.discard?.();
+      if(!st.gameOver){
+        if(result==='freeTurn')flash('freeTurn');
+        else if(result==='capture')flash('capture');
+      }
+      applyState(st);
+    });
+    updateSbar();
+    return;
+  }
+  applyState(st);
 }
 
 function scheduleCPU(){
   cpuPending=true;
+  const gen=boardGen;
   setTimeout(()=>{
+    if(gen!==boardGen)return;
     cpuPending=false;
-    if(gameOver||gameMode!=='solo')return;
-    const[mv]=minimaxM(seeds,cpuDepth(),-Infinity,Infinity,1,false);
+    if(gameOver||gameMode!=='solo'||turn!==1)return;
+    const mv=cpuChoose();
     if(mv!=null) executeMove(mv);
-  },400);
+  },450);
 }
 
 // ── Drawing ──────────────────────────────────────────────────────
+function font(px,bold){return `${bold?'bold ':''}${Math.round(px)}px 'Hiragino Sans','Meiryo',sans-serif`;}
+
 function drawBg(){
   const g=ctx.createLinearGradient(0,0,0,CH);
   g.addColorStop(0,'#1a0a00');g.addColorStop(1,'#2d1500');
@@ -453,9 +565,7 @@ function drawBg(){
 }
 
 function drawBoardBg(){
-  // Board shadow
   ctx.shadowBlur=35;ctx.shadowColor='rgba(0,0,0,0.7)';
-  // Board wood bg
   const g=ctx.createLinearGradient(BX,BY,BX,BY+BH);
   g.addColorStop(0,'#7a4010');g.addColorStop(0.5,'#9a5520');g.addColorStop(1,'#6a3808');
   ctx.fillStyle=g;
@@ -464,13 +574,11 @@ function drawBoardBg(){
   else ctx.rect(BX,BY,BW,BH);
   ctx.fill();
   ctx.shadowBlur=0;
-  // Wood grain
   ctx.strokeStyle='rgba(0,0,0,0.12)';ctx.lineWidth=2;
   for(let i=0;i<8;i++){
     const y=BY+BH*0.15+i*(BH*0.72/7);
     ctx.beginPath();ctx.moveTo(BX+PIT_R*0.3,y);ctx.lineTo(BX+BW-PIT_R*0.3,y);ctx.stroke();
   }
-  // Border highlight
   ctx.strokeStyle='rgba(255,200,100,0.35)';ctx.lineWidth=3;
   ctx.beginPath();
   if(ctx.roundRect) ctx.roundRect(BX+2,BY+2,BW-4,BH-4,Math.floor(PIT_R*0.65));
@@ -478,30 +586,25 @@ function drawBoardBg(){
   ctx.stroke();
 }
 
-function drawPit(slot, highlighted){
+function drawPit(slot, highlighted, hovered){
   const {x,y}=pitPos(slot);
-  const r=PIT_R;
   const isStore=(slot===6||slot===13);
-  const sr=isStore?STORE_R:r;
+  const sr=isStore?STORE_R:PIT_R;
 
-  // Pit depression shadow
   ctx.beginPath();ctx.arc(x,y+sr*0.1,sr,0,Math.PI*2);
   ctx.fillStyle='rgba(0,0,0,0.45)';ctx.fill();
-  // Pit bowl
   ctx.beginPath();ctx.arc(x,y,sr,0,Math.PI*2);
   const g2=ctx.createRadialGradient(x-sr*0.2,y-sr*0.2,sr*0.1,x+sr*0.15,y+sr*0.15,sr);
   g2.addColorStop(0,'#4a2808');g2.addColorStop(1,'#2a1204');
   ctx.fillStyle=g2;ctx.fill();
 
-  // Highlight if valid move
   if(highlighted){
     ctx.beginPath();ctx.arc(x,y,sr,0,Math.PI*2);
-    const a=0.15+0.12*Math.sin(pulse);
+    const a=hovered?0.32:0.15+0.12*Math.sin(pulse);
     ctx.fillStyle=`rgba(255,220,80,${a})`;ctx.fill();
-    ctx.strokeStyle=`rgba(255,220,80,${0.5+0.4*Math.sin(pulse)})`;
-    ctx.lineWidth=3;ctx.stroke();
+    ctx.strokeStyle=hovered?'rgba(255,240,160,1)':`rgba(255,220,80,${0.5+0.4*Math.sin(pulse)})`;
+    ctx.lineWidth=hovered?4:3;ctx.stroke();
   }
-  // Inner rim
   ctx.beginPath();ctx.arc(x,y,sr*0.88,0,Math.PI*2);
   ctx.strokeStyle='rgba(255,180,80,0.2)';ctx.lineWidth=1.5;ctx.stroke();
 }
@@ -523,20 +626,30 @@ function drawSeeds(slot, count){
   const containerR=(isStore?STORE_R:PIT_R)*0.82;
   const seedR=isStore ? Math.max(PIT_R*0.18, Math.min(PIT_R*0.25, containerR/Math.sqrt(count)*0.7))
                       : Math.max(PIT_R*0.16, Math.min(PIT_R*0.28, containerR/Math.sqrt(count)*0.75));
-
-  // Arrange seeds in a grid-like pattern
   const positions=getSeedPositions(count, containerR, seedR);
   positions.forEach((p,i)=>{
     drawSeed(x+p.x, y+p.y, SEED_COLORS[i%SEED_COLORS.length], seedR);
   });
+}
 
-  // Draw count number for larger amounts
-  if(count>=8){
-    ctx.font=`bold ${Math.round(PIT_R*0.45)}px 'Hiragino Sans','Meiryo',sans-serif`;
-    ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillText(count,x+1,y+1);
-    ctx.fillStyle='rgba(255,230,150,0.95)';ctx.fillText(count,x,y);
-  }
+// Small count badge on every pit/store so players never have to count seeds
+function drawCount(slot,count){
+  const {x,y}=pitPos(slot);
+  const isStore=(slot===6||slot===13);
+  const r=isStore?STORE_R:PIT_R;
+  const fs=Math.max(10,Math.round((isStore?0.5:0.4)*PIT_R));
+  ctx.font=font(fs,true);ctx.textAlign='center';ctx.textBaseline='middle';
+  let bx,by;
+  if(isStore){bx=x;by=y+r+fs*0.2;}
+  else if(y>BY+BH/2){bx=x+r*0.72;by=y+r*0.72;}
+  else{bx=x+r*0.72;by=y-r*0.72;}
+  const w=Math.max(fs*1.25,ctx.measureText(String(count)).width+fs*0.6);
+  ctx.fillStyle='rgba(20,8,0,0.8)';
+  ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(bx-w/2,by-fs*0.62,w,fs*1.24,fs*0.6);else ctx.rect(bx-w/2,by-fs*0.62,w,fs*1.24);
+  ctx.fill();
+  ctx.fillStyle=slot===6?'rgba(255,220,80,0.95)':slot===13?'rgba(255,140,100,0.95)':'rgba(255,230,170,0.92)';
+  ctx.fillText(String(count),bx,by+1);
 }
 
 function getSeedPositions(n, containerR, seedR){
@@ -545,7 +658,6 @@ function getSeedPositions(n, containerR, seedR){
   if(n===2) return [{x:-seedR*0.7,y:0},{x:seedR*0.7,y:0}];
   if(n===3) return [{x:0,y:-seedR*0.8},{x:-seedR*0.8,y:seedR*0.5},{x:seedR*0.8,y:seedR*0.5}];
   if(n===4) return [{x:-seedR*0.7,y:-seedR*0.7},{x:seedR*0.7,y:-seedR*0.7},{x:-seedR*0.7,y:seedR*0.7},{x:seedR*0.7,y:seedR*0.7}];
-  // Spiral arrangement
   for(let i=0;i<n;i++){
     const ring=Math.floor((Math.sqrt(i+1)-0.5));
     const ringN=Math.max(1,ring*6);
@@ -556,50 +668,41 @@ function getSeedPositions(n, containerR, seedR){
   return positions;
 }
 
+function names(){
+  const p1n=gameMode==='online'?(myIdx===0?t('you'):t('opponent')):gameMode==='local2p'?t('p1'):t('you');
+  const p2n=gameMode==='online'?(myIdx===1?t('you'):t('opponent')):gameMode==='local2p'?t('p2'):t('cpu');
+  return[p1n,p2n];
+}
+
 function drawBoard(){
   drawBoardBg();
   const vm=validMoves(seeds,turn);
+  const can=canHumanMove();
 
-  // Draw all pits
   for(let i=0;i<PITS;i++){
-    const canClick=!animating&&!gameOver&&!cpuPending&&isMyTurn()&&turn===0;
-    const hl=canClick&&vm.includes(i);
-    drawPit(i, hl);
+    const hl=can&&turn===0&&vm.includes(i);
+    drawPit(i, hl, hl&&highlightPit===i);
   }
   for(let i=7;i<7+PITS;i++){
-    const canClick2=!animating&&!gameOver&&!cpuPending&&(gameMode!=='solo')&&isMyTurn()&&turn===1;
-    const hl2=canClick2&&vm.includes(i);
-    drawPit(i, hl2);
+    const hl2=can&&turn===1&&vm.includes(i);
+    drawPit(i, hl2, hl2&&highlightPit===i);
   }
   drawPit(6,false);
   drawPit(13,false);
 
-  // Draw seeds on board (not animating ones)
-  const animSlots=new Set(animQueue.map(a=>a.slot));
-  // Actually for simplicity, draw all seeds from seeds[] and overlay animations
-  for(let i=0;i<14;i++){
-    if(i===6||i===13) drawSeeds(i,seeds[i]);
-    else drawSeeds(i, seeds[i]);
-  }
+  for(let i=0;i<14;i++) drawSeeds(i, seeds[i]);
+  for(let i=0;i<14;i++) drawCount(i, seeds[i]);
 
-  // Labels: player side indicators
-  const p1Y=BY+BH-PIT_R-PIT_GAP;
-  const p2Y=BY+PIT_R+PIT_GAP;
-  const labelX=BX+STORE_R+PIT_GAP+PIT_R*0.5;
-  ctx.font=`bold ${Math.round(PIT_R*0.38)}px 'Hiragino Sans','Meiryo',sans-serif`;
+  // Side labels just outside the board: top row owner above, bottom row owner below
+  const [p1n,p2n]=names();
+  ctx.font=font(FU*0.42,true);
   ctx.textAlign='center';ctx.textBaseline='middle';
-
-  const p1n=gameMode==='online'?(myIdx===0?t('you'):t('opponent')):gameMode==='local2p'?t('p1'):t('you');
-  const p2n=gameMode==='online'?(myIdx===1?t('you'):t('opponent')):gameMode==='local2p'?t('p2'):t('cpu');
-  ctx.fillStyle=turn===0&&!gameOver?'rgba(255,220,80,0.95)':'rgba(255,200,100,0.5)';
-  ctx.fillText('▲',labelX+BW*0.5-PIT_R*2.5,p1Y);
-  ctx.fillStyle=turn===0&&!gameOver?'rgba(255,220,80,0.9)':'rgba(200,160,80,0.5)';
-  ctx.fillText(p1n, labelX+BW*0.5-PIT_R*2.5, p1Y+PIT_R*0.7);
-
-  ctx.fillStyle=turn===1&&!gameOver?'rgba(255,120,80,0.95)':'rgba(255,120,80,0.45)';
-  ctx.fillText('▲', labelX+BW*0.5-PIT_R*2.5, p2Y);
-  ctx.fillStyle=turn===1&&!gameOver?'rgba(255,120,80,0.9)':'rgba(200,100,60,0.5)';
-  ctx.fillText(p2n, labelX+BW*0.5-PIT_R*2.5, p2Y-PIT_R*0.7);
+  const cx=BX+BW/2, f=flipped();
+  const yTop=BY-FU*0.38, yBot=BY+BH+FU*0.38;
+  ctx.fillStyle=turn===1&&!gameOver?'rgba(255,140,100,0.95)':'rgba(200,110,70,0.55)';
+  ctx.fillText(f?`▲ ${p2n}`:`▼ ${p2n}`, cx, f?yBot:yTop);
+  ctx.fillStyle=turn===0&&!gameOver?'rgba(255,220,80,0.95)':'rgba(200,160,80,0.55)';
+  ctx.fillText(f?`▼ ${p1n}`:`▲ ${p1n}`, cx, f?yTop:yBot);
 }
 
 function drawAnimSeeds(){
@@ -612,68 +715,60 @@ function drawAnimSeeds(){
 function drawUI(){
   const cx=CW/2;
   ctx.textAlign='center';ctx.textBaseline='middle';
+  const [p1n,p2n]=names();
 
   // Title
-  ctx.font=`bold ${Math.round(PIT_R*0.85)}px 'Hiragino Sans','Meiryo',sans-serif`;
+  ctx.font=font(FU*0.85,true);
   ctx.fillStyle='#e2d4b0';
-  ctx.fillText(t('title'), cx, BY-PIT_R*1.5);
+  ctx.fillText(t('title'), cx, BY-FU*2.25);
 
-  // Scores
-  ctx.font=`${Math.round(PIT_R*0.6)}px 'Hiragino Sans','Meiryo',sans-serif`;
-  const p1n=gameMode==='online'?(myIdx===0?t('you'):t('opponent')):gameMode==='local2p'?t('p1'):t('you');
-  const p2n=gameMode==='online'?(myIdx===1?t('you'):t('opponent')):gameMode==='local2p'?t('p2'):t('cpu');
+  // Scores (games won this session)
+  ctx.font=font(FU*0.55);
   ctx.textAlign='right';ctx.fillStyle='rgba(255,220,80,0.9)';
-  ctx.fillText(`${p1n}  ${scores.p1}`, cx-PIT_R*0.3, BY-PIT_R*0.7);
+  ctx.fillText(`${p1n}  ${scores.p1}`, cx-FU*0.45, BY-FU*1.25);
   ctx.textAlign='center';ctx.fillStyle='rgba(150,120,70,0.7)';
-  ctx.fillText('—',cx,BY-PIT_R*0.7);
+  ctx.fillText('—',cx,BY-FU*1.25);
   ctx.textAlign='left';ctx.fillStyle='rgba(255,120,80,0.9)';
-  ctx.fillText(`${scores.p2}  ${p2n}`, cx+PIT_R*0.3, BY-PIT_R*0.7);
+  ctx.fillText(`${scores.p2}  ${p2n}`, cx+FU*0.45, BY-FU*1.25);
   ctx.textAlign='center';
 
-  // Seed count display on stores
-  const s0=seeds[6], s1=seeds[13];
-  ctx.font=`bold ${Math.round(PIT_R*0.5)}px 'Hiragino Sans','Meiryo',sans-serif`;
-  const {x:sx0,y:sy0}=pitPos(6);
-  const {x:sx1,y:sy1}=pitPos(13);
-  ctx.fillStyle='rgba(255,220,80,0.9)';
-  ctx.fillText(`${s0}`, sx0, sy0+STORE_R*1.35);
-  ctx.fillStyle='rgba(255,120,80,0.9)';
-  ctx.fillText(`${s1}`, sx1, sy1+STORE_R*1.35);
-
   // Status
-  const sy=BY+BH+PIT_R*0.85;
-  ctx.font=`bold ${Math.round(PIT_R*0.65)}px 'Hiragino Sans','Meiryo',sans-serif`;
+  const sy=BY+BH+FU*1.3;
+  ctx.font=font(FU*0.65,true);
 
   if(gameOver){
     let msg,col;
-    if(winner===0){
-      msg=gameMode==='online'?(myIdx===0?t('youWin'):t('cpuWin')):gameMode==='local2p'?t('p1Win'):t('youWin');
-      col='rgba(255,220,80,0.95)';
-    }else if(winner===1){
-      msg=gameMode==='online'?(myIdx===1?t('youWin'):t('cpuWin')):gameMode==='local2p'?t('p2Win'):t('cpuWin');
-      col='rgba(255,120,80,0.95)';
-    }else{msg=t('draw');col='rgba(180,160,120,0.9)';}
+    const me=gameMode==='online'?myIdx:0;
+    if(winner===-2){msg=t('draw');col='rgba(180,160,120,0.9)';}
+    else if(gameMode==='local2p'){msg=winner===0?t('p1Win'):t('p2Win');col=winner===0?'rgba(255,220,80,0.95)':'rgba(255,120,80,0.95)';}
+    else if(winner===me){msg=t('youWin');col='rgba(255,220,80,0.95)';}
+    else{msg=gameMode==='solo'?t('cpuWin'):t('youLose');col='rgba(255,120,80,0.95)';}
+    msg+=`  ${seeds[6]} - ${seeds[13]}`;
     ctx.fillStyle=col;ctx.fillText(msg,cx,sy);
-    ctx.font=`${Math.round(PIT_R*0.42)}px 'Hiragino Sans','Meiryo',sans-serif`;
-    ctx.fillStyle='rgba(150,120,70,0.7)';
-    if(gameMode!=='online')ctx.fillText(t('tap'),cx,sy+PIT_R*0.85);
-  }else if(freeTurnMsg>0){
+    ctx.font=font(Math.max(12,FU*0.4));
+    ctx.fillStyle='rgba(230,190,120,0.85)';
+    const sub=gameMode!=='online'?t('tap'):oppLeft?t('oppLeft'):onlineRole==='host'?t('tapRematch'):t('waitHost');
+    ctx.fillText(sub,cx,sy+FU*0.8);
+  }else if(freeTurnMsg>0&&statusKey){
     freeTurnMsg--;
-    ctx.fillStyle='rgba(255,220,80,0.95)';ctx.fillText(statusMsg,cx,sy);
+    ctx.fillStyle='rgba(255,220,80,0.95)';ctx.fillText(t(statusKey),cx,sy);
   }else{
     let msg,col;
-    if(cpuPending){msg=t('cpuTurn');col='rgba(255,120,80,0.9)';}
+    if(oppLeft){msg=t('oppLeft');col='rgba(255,120,80,0.9)';}
+    else if(cpuPending){msg=t('cpuTurn');col='rgba(255,120,80,0.9)';}
     else if(animating){msg='';col='transparent';}
-    else if(gameMode==='online'&&!isMyTurn()){msg=t('oppTurn');col='rgba(255,120,80,0.9)';}
+    else if(gameMode==='online'){msg=isMyTurn()?t('yourTurn'):t('oppTurn');col=isMyTurn()?'rgba(255,220,80,0.9)':'rgba(255,120,80,0.9)';}
     else if(turn===0){msg=gameMode==='solo'?t('yourTurn'):t('p1Turn');col='rgba(255,220,80,0.9)';}
     else{msg=gameMode==='solo'?t('cpuTurn'):t('p2Turn');col='rgba(255,120,80,0.9)';}
     ctx.fillStyle=col;ctx.fillText(msg,cx,sy);
   }
 
   // Hint
-  ctx.font=`${Math.round(PIT_R*0.32)}px 'Hiragino Sans','Meiryo',sans-serif`;
-  ctx.fillStyle='rgba(150,120,60,0.65)';
-  ctx.fillText(t('rules'),cx,BY+BH+PIT_R*1.75);
+  if(!gameOver){
+    ctx.font=font(Math.max(11,FU*0.36));
+    ctx.fillStyle='rgba(190,150,90,0.75)';
+    ctx.fillText(t('rules'),cx,BY+BH+FU*2.15);
+  }
 }
 
 // ── Game loop ─────────────────────────────────────────────────────
@@ -694,121 +789,265 @@ function gameLoop(ts){
 // ── Input ─────────────────────────────────────────────────────────
 function pitFromXY(x,y){
   const slots=[0,1,2,3,4,5,7,8,9,10,11,12];
+  const rr=(PIT_R+PIT_GAP*0.5)*(PIT_R+PIT_GAP*0.5); // a little forgiving for fingers
   for(const s of slots){
     const p=pitPos(s);
     const dx=x-p.x,dy=y-p.y;
-    if(dx*dx+dy*dy<=PIT_R*PIT_R) return s;
+    if(dx*dx+dy*dy<=rr) return s;
   }
   return -1;
+}
+
+function onBoardTap(x,y){
+  if(gameOver){
+    if(performance.now()-endAt<700)return; // ignore taps that were meant for the last move
+    if(gameMode==='online'){if(onlineRole==='host'&&!oppLeft)onlineRematch();return;}
+    newGame();
+    return;
+  }
+  const s=pitFromXY(x,y);
+  if(s>=0) playerMove(s);
 }
 
 canvas.addEventListener('mousemove',e=>{
   const s=pitFromXY(e.clientX,e.clientY);
   highlightPit=s;
+  const ok=s>=0&&canHumanMove()&&validMoves(seeds,turn).includes(s);
+  canvas.style.cursor=ok||(gameOver&&gameMode!=='online')?'pointer':'default';
 });
 canvas.addEventListener('mouseleave',()=>{highlightPit=-1;});
-canvas.addEventListener('click',e=>{
-  if(gameOver){if(gameMode!=='online'){initBoard();SND.startBGM?.('mahjong');}return;}
-  const s=pitFromXY(e.clientX,e.clientY);
-  if(s>=0) playerMove(s);
-});
+canvas.addEventListener('click',e=>onBoardTap(e.clientX,e.clientY));
 canvas.addEventListener('touchstart',e=>{
   e.preventDefault();
   const t0=e.touches[0];
-  if(gameOver){if(gameMode!=='online'){initBoard();SND.startBGM?.('mahjong');}return;}
-  const s=pitFromXY(t0.clientX,t0.clientY);
-  if(s>=0) playerMove(s);
+  onBoardTap(t0.clientX,t0.clientY);
 },{passive:false});
 window.addEventListener('resize',()=>{resize();});
 
+// Keys 1-6: your pits from left to right as seen on screen. Enter/N: next game.
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const tg=e.target;
+  if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'||tg.isContentEditable))return;
+  if(gameOver&&(e.key==='Enter'||e.key==='n'||e.key==='N')){onBoardTap(-1,-1);return;}
+  const k=parseInt(e.key,10);
+  if(k>=1&&k<=6&&canHumanMove()){
+    playerMove(turn===0?(flipped()?13-k:k-1):(flipped()?6+k:13-k));
+  }
+});
+
 // ── Buttons ──────────────────────────────────────────────────────
-function addBtn(label,style,cb){
+const bar=document.createElement('div');bar.id='mc-bar';
+function mkBtn(key,cls,cb){
   const b=document.createElement('button');
-  b.textContent=label;
-  b.style.cssText=`position:fixed;font-size:14px;font-weight:bold;border:none;border-radius:8px;cursor:pointer;padding:7px 15px;${style}`;
-  b.addEventListener('click',cb);
-  document.body.appendChild(b);
+  b.type='button';b.dataset.k=key;if(cls)b.className=cls;
+  b.textContent=t(key);
+  b.addEventListener('click',e=>{e.stopPropagation();b.blur();cb();});
+  bar.appendChild(b);
   return b;
 }
+const cpuBtn=mkBtn('modeCpu','',()=>setMode('solo'));
+const local2pBtn=mkBtn('local2p','',()=>setMode('local2p'));
+const onlineBtn=mkBtn('online','',openLobby);
+const newBtn=mkBtn('newGame','mc-new',()=>newGame());
+const leaveBtn=mkBtn('leave','mc-leave',leaveOnline);
+const rematchBtn=mkBtn('rematch','mc-rematch',()=>onlineRematch());
+document.body.appendChild(bar);
 
-addBtn(t('back'),'background:#374151;color:#fff;top:10px;left:10px;',()=>{
-  NETPLAY.stopPoll();
-  if(sbar){sbar.remove();sbar=null;}
-  location.href='arcade.html';
-});
+function refreshBar(){
+  const on=gameMode==='online';
+  cpuBtn.hidden=local2pBtn.hidden=onlineBtn.hidden=newBtn.hidden=on;
+  leaveBtn.hidden=!on;
+  rematchBtn.hidden=!(on&&onlineRole==='host'&&gameOver&&!oppLeft);
+  cpuBtn.classList.toggle('sel',gameMode==='solo');
+  local2pBtn.classList.toggle('sel',gameMode==='local2p');
+  bar.querySelectorAll('button').forEach(b=>b.textContent=t(b.dataset.k));
+  if(diffWrap){
+    diffWrap.hidden=gameMode!=='solo';
+    diffLbl.textContent=t('diff');
+    diffWrap.querySelectorAll('button').forEach(b=>{
+      b.textContent=t(b.dataset.k);b.classList.toggle('sel',b.dataset.d===difficulty);
+    });
+  }
+}
 
-let local2pBtn,onlineBtn,leaveBtn;
+function newGame(){
+  if(gameMode==='online')return;
+  initBoard();
+  SND.startBGM?.('mahjong');
+}
 
-function leaveOnline(){
-  NETPLAY.stopPoll();
-  if(sbar){sbar.remove();sbar=null;}
-  gameMode='solo';myIdx=0;onlineRole=null;roomId=null;onlineSeq=-1;
-  if(leaveBtn)leaveBtn.style.display='none';
-  local2pBtn.style.display='';onlineBtn.style.display='';
+function setMode(m){
+  if(gameMode==='online')return;
+  gameMode=m;myIdx=0;
   initBoard();SND.startBGM?.('mahjong');
 }
 
-local2pBtn=addBtn(t('local2p'),'background:#7c3aed;color:#fff;top:10px;left:10px;',()=>{
-  if(gameMode==='local2p'){gameMode='solo';myIdx=0;local2pBtn.textContent=t('local2p');initBoard();return;}
-  gameMode='local2p';myIdx=0;
-  local2pBtn.textContent=t('modeCpu');
+function onlineRematch(){
+  if(gameMode!=='online'||onlineRole!=='host'||!gameOver||oppLeft)return;
+  const prev={round,seeds:[...seeds],winner};
+  round++;
+  initBoard();
+  turn=round%2; // alternate who moves first
+  pushOnline(null,{prev});
+  SND.startBGM?.('mahjong');
+}
+
+// Mark the room as left WITHOUT overwriting the server's board with our (possibly
+// stale) copy: read the current state, add `left`, bump seq past anything seen, and
+// write conditionally on the seq we read so a concurrent move is not clobbered.
+async function sendLeave(id,who,knownSeq){
+  for(let i=0;i<4;i++){
+    let cur=null;
+    try{const r=await NETPLAY.getRoom(id);if(!r)return;cur=r.state;}catch(e){}
+    if(!cur||typeof cur!=='object'||typeof cur.seq!=='number'){
+      try{await NETPLAY.pushState(id,{left:who,seq:knownSeq+1,gameOver:true});}catch(e){}
+      return;
+    }
+    if(cur.left!=null)return; // already marked (e.g. both left)
+    const st=Object.assign({},cur,{left:who,seq:Math.max(cur.seq,knownSeq)+1,mv:null});
+    try{if(await NETPLAY.pushState(id,st,{match:{seq:cur.seq}}))return;}catch(e){}
+  }
+}
+
+// Raw PATCH of the room row (keepalive, no abort signal, so it survives navigation).
+// body.status 'closed' is never overwritten by the opponent's pushState (state only).
+function patchRoom(id,body){
+  try{
+    const SB=window.ARCADE_SB;
+    return fetch(SB.url+'/rest/v1/rooms?id=eq.'+encodeURIComponent(id),{method:'PATCH',keepalive:true,
+      headers:{'apikey':SB.key,'Authorization':'Bearer '+SB.key,'Content-Type':'application/json','Prefer':'return=minimal'},
+      body:JSON.stringify(Object.assign({updated_at:new Date().toISOString()},body))}).catch(()=>{});
+  }catch(e){return Promise.resolve();}
+}
+
+// Tell the opponent we left (once per room). Returns a promise for the writes.
+let leftSent=null;
+function notifyLeave(){
+  const id=roomId;
+  if(gameMode!=='online'||!id||oppLeft||leftSent===id)return null;
+  leftSent=id;
+  NETPLAY.stopPoll();
+  return Promise.all([patchRoom(id,{status:'closed'}),sendLeave(id,myIdx,Math.max(onlineSeq,serverSeq))]);
+}
+
+function leaveOnline(){
+  const id=roomId,wasLeft=oppLeft;
+  NETPLAY.stopPoll();
+  // Tell the opponent; whoever is left behind deletes the room.
+  if(id&&!wasLeft)notifyLeave();
+  else if(id){NETPLAY.deleteRoom(id);}
+  if(sbar){sbar.remove();sbar=null;}
+  gameMode='solo';myIdx=0;onlineRole=null;roomId=null;onlineSeq=-1;serverSeq=-1;round=0;oppLeft=false;
+  scores={p1:0,p2:0};
   initBoard();SND.startBGM?.('mahjong');
+}
+
+function startOnline(id,role,room){
+  roomId=id;gameMode='online';onlineRole=role;myIdx=role==='host'?0:1;
+  oppLeft=false;scores={p1:0,p2:0};
+  const st=room&&room.state;
+  round=(st&&st.round)||0;
+  initBoard();
+  onlineSeq=st&&typeof st.seq==='number'?st.seq:0;
+  serverSeq=onlineSeq;
+  if(st&&st.seeds)applyState(st);
+  if(sbar)sbar.remove();
+  sbar=NETPLAY.statusBar(lang);
+  updateSbar();
+  NETPLAY.startPoll(roomId,1200,onPoll,{onGone:()=>onOppLeft(false)});
+  refreshBar();
+  SND.startBGM?.('mahjong');
+}
+
+// Leaving the page while online: nav.js "← ARCADE" (page still alive: wait up to 1.5s
+// for the leave writes, then navigate) and pagehide (tab closed / reload / back) as a
+// fallback with a single keepalive PATCH of state.left + status 'closed'.
+window.addEventListener('arcade:leave',e=>{
+  const p=notifyLeave();
+  if(!p)return;
+  e.preventDefault();
+  const href=e.detail&&e.detail.href;
+  Promise.race([p,new Promise(r=>setTimeout(r,1500))]).then(()=>{location.href=href;});
+});
+window.addEventListener('pagehide',()=>{
+  const id=roomId;
+  if(gameMode!=='online'||!id||oppLeft||leftSent===id)return;
+  leftSent=id;
+  const st={seeds:[...seeds],turn,gameOver:true,winner,round,mv:null,from:-1,
+    seq:Math.max(onlineSeq,serverSeq)+1,left:myIdx};
+  patchRoom(id,{state:st,status:'closed'});
 });
 
-onlineBtn=addBtn(t('online'),'background:#0ea5e9;color:#fff;top:10px;right:120px;',()=>{
+function openLobby(){
+  if(gameMode==='online')return;
   NETPLAY.showLobby({
     game:'mancala',lang,
     initState:()=>{
       const s=new Array(14).fill(0);
       for(let i=0;i<PITS;i++)s[i]=4;
       for(let i=7;i<7+PITS;i++)s[i]=4;
-      return{seeds:s,turn:0,gameOver:false,winner:-1,seq:0};
+      return{seeds:s,turn:0,gameOver:false,winner:-1,round:0,mv:null,from:-1,seq:0};
     },
-    onHost:(id,room)=>{
-      roomId=id;gameMode='online';myIdx=0;onlineRole='host';onlineSeq=0;
-      local2pBtn.style.display='none';onlineBtn.style.display='none';
-      if(!leaveBtn)leaveBtn=addBtn(t('leave'),'background:#dc2626;color:#fff;top:10px;left:10px;',leaveOnline);
-      else leaveBtn.style.display='';
-      sbar=NETPLAY.statusBar(lang);sbar.online('host');
-      if(room.state)applyState(room.state);
-      NETPLAY.startPoll(roomId,1500,onPoll);
-      SND.startBGM?.('mahjong');
-    },
-    onJoin:(room,tok)=>{
-      roomId=room.id;gameMode='online';myIdx=1;onlineRole='guest';
-      local2pBtn.style.display='none';onlineBtn.style.display='none';
-      if(!leaveBtn)leaveBtn=addBtn(t('leave'),'background:#dc2626;color:#fff;top:10px;left:10px;',leaveOnline);
-      else leaveBtn.style.display='';
-      sbar=NETPLAY.statusBar(lang);sbar.online('guest');
-      if(room.state){applyState(room.state);onlineSeq=room.state.seq||0;}
-      NETPLAY.startPoll(roomId,1500,onPoll);
-      SND.startBGM?.('mahjong');
-    },
+    onHost:(id,room)=>startOnline(id,'host',room),
+    onJoin:(room)=>startOnline(room.id,'guest',room),
     onCancel:()=>{}
   });
-});
+}
 
-// Difficulty buttons
-const diffWrap=document.createElement('div');
-diffWrap.style.cssText='position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:10;';
+// Difficulty buttons (solo only), placed under the board texts
+const diffWrap=document.createElement('div');diffWrap.id='mc-diff';
+const diffLbl=document.createElement('span');diffWrap.appendChild(diffLbl);
 const DIFFS=[['easy','easy'],['medium','normal'],['hard','hard']]; // [value, label key]
 DIFFS.forEach(([d,lab])=>{
   const b=document.createElement('button');
-  b.style.cssText=`font-size:12px;font-weight:bold;border:none;border-radius:6px;padding:5px 12px;cursor:pointer;color:#fff;background:${d===difficulty?'#c2410c':'#374151'};`;
-  b.textContent=t(lab);
-  b.onclick=()=>{
+  b.type='button';b.dataset.d=d;b.dataset.k=lab;
+  b.onclick=e=>{
+    e.stopPropagation();b.blur();
+    if(d===difficulty)return;
     difficulty=d;localStorage.setItem('mancala_diff',d);
-    diffWrap.querySelectorAll('button').forEach((x,i)=>{
-      x.style.background=DIFFS[i][0]===difficulty?'#c2410c':'#374151';
-    });
-    if(gameMode==='solo')initBoard();
+    if(gameMode==='solo')initBoard(); else refreshBar();
   };
   diffWrap.appendChild(b);
 });
 document.body.appendChild(diffWrap);
+function placeDiff(){
+  if(!diffWrap)return;
+  diffWrap.style.top=Math.round(Math.max(0,Math.min(BY+BH+FU*2.75, CH-34)))+'px';
+}
+
+// ── Language / rules / rating (shared GAMEKIT) ───────────────────
+function relabelAll(){
+  document.title=t('title');
+  refreshBar();
+  if(sbar){updateSbar();}
+  localizeHandoff();
+}
+GAMEKIT.langButton(l=>{lang=l;relabelAll();});
+GAMEKIT.help({
+  ja:'<h3>目的</h3><p>自分の<b>ストア</b>（大きな穴）に相手より多くの種を集めよう。</p>'+
+     '<h3>遊び方</h3><ul>'+
+     '<li>手前の列（▲側）が自分の穴。右端の大きな穴が自分のストア。</li>'+
+     '<li>種のある自分の穴をタップすると、全部の種を反時計回りに1つずつ配る（相手のストアは飛ばす）。</li>'+
+     '<li><b>もう一度</b>：最後の種が自分のストアに入ったら、もう一手。</li>'+
+     '<li><b>奪取</b>：最後の種が自分の空の穴に入り、向かいの穴に種があれば、両方を自分のストアへ。</li>'+
+     '<li>どちらかの列が空になったら終了。残りの種はその列の持ち主のストアへ。多い方の勝ち。</li></ul>'+
+     '<h3>操作</h3><ul><li>キーボード <code>1</code>〜<code>6</code>：自分の穴（画面左から）</li>'+
+     '<li>ローカル2P：交代画面をタップして手番を渡す。オンライン：ホストが「再戦」で次のゲーム。</li></ul>',
+  en:'<h3>Goal</h3><p>Collect more seeds than your opponent in your <b>store</b> (the big pit).</p>'+
+     '<h3>How to play</h3><ul>'+
+     '<li>Your pits are the row on your side (▲). Your store is the big pit on the right.</li>'+
+     '<li>Tap one of your non-empty pits to pick up all its seeds and sow them one by one counter-clockwise (skipping the opponent\'s store).</li>'+
+     '<li><b>Free turn</b>: if your last seed lands in your store, move again.</li>'+
+     '<li><b>Capture</b>: if your last seed lands in one of your empty pits and the opposite pit has seeds, both go to your store.</li>'+
+     '<li>The game ends when either row is empty; the remaining seeds go to that row owner\'s store. Most seeds wins.</li></ul>'+
+     '<h3>Controls</h3><ul><li>Keys <code>1</code>–<code>6</code>: your pits, from the left of the screen</li>'+
+     '<li>Local 2P: tap the hand-over screen to pass the turn. Online: the host presses "Rematch" for the next game.</li></ul>'
+});
+GAMEKIT.rating('mancala');
 
 // ── Init ─────────────────────────────────────────────────────────
-resize();initBoard();
+resize();initBoard();relabelAll();
 
 if(typeof SND!=='undefined'){
   SND.createBtn(document.body);

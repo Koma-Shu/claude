@@ -13,8 +13,9 @@ GitHub Pages で配信される PWA。公開URL: **https://koma-shu.github.io/cl
 ├── login/register/profile/friends/chat.html
 ├── admin.html           管理者画面（登録ユーザ・利用回数・利用時間など）
 ├── sw.js manifest.json icon-192/512.png
-├── sbauth.js ratings.js sound.js track.js nav.js cards.js netplay.js   ← アプリ横断の共有ライブラリ
-│     （sbauth.js: Supabase 接続先 ARCADE_SB とセッション付与 / ratings.js: ゲームの評価・コメント欄）
+├── sbauth.js sound.js track.js nav.js cards.js netplay.js gamekit.js   ← アプリ横断の共有ライブラリ
+│     （sbauth.js: Supabase 接続先 ARCADE_SB とセッション付与 / gamekit.js: 言語切替・ルール・評価欄の共通UI）
+│     （ratings.js は旧評価欄。現在どのページからも読み込まれていない）
 │
 ├── ARCADES/
 │   ├── ARCADE/          arcade.html＋ゲーム20本
@@ -60,8 +61,34 @@ ARCADE とは**別の Supabase プロジェクト**を使い、Supabase Auth + R
 
 ## ARCADE
 
-`ARCADES/ARCADE/arcade.html` はブラウザゲーム集（リバーシ・将棋・麻雀・カードゲーム等）。各ゲームの
-「← ARCADE」はこのゲーム一覧へ戻ります。
+`ARCADES/ARCADE/arcade.html` はブラウザゲーム集（20本）。各ゲームの「← ARCADE」（`nav.js`、画面右上）は
+このゲーム一覧へ戻ります。一覧のチップで「ボード / カード / アクション / VS CPU / ローカル2P / オンライン」に絞り込めます。
+全ページ日英対応（`localStorage.lang` = `ja` | `en`）。
+
+| ゲーム | CPU対戦 | ローカル2P（1台） | オンライン |
+|---|---|---|---|
+| リバーシ・五目並べ・チェス・将棋・四目並べ・マンカラ・ヨット・神経衰弱 | ○ | ○ | ○（2人） |
+| ポーカー（ローカル2P/オンラインはヘッズアップ・ホールデム） | ○ | ○ | ○（2人） |
+| 大富豪・七並べ・ババ抜き（2〜6人、人間以外はCPU） | ○ | ○ | ○（2人＋CPU） |
+| 麻雀（2〜4人打ち） | ○ | – | ○（2人＋CPU） |
+| 消しバト | ○ | ○（2〜4人） | ○（2〜4人、`room_messages` 使用） |
+| キャップ野球・テニス | ○ | ○ | – |
+| スネーク | – | ○ | – |
+| ブラックジャック | ○（ディーラー） | – | – |
+| シンビオント・ニャンダッシュ | 1人用 | – | – |
+
+共有ライブラリ（ルート直下）:
+
+- `gamekit.js` — `window.GAMEKIT`。右下の固定バー（`#gk-bar`）に ★評価 / ? ルール / EN・JA を置く共通UI。
+  評価は `ratings` テーブル（1ブラウザ1ゲーム1回、XSS対策済み）。API はファイル先頭のコメント参照。
+- `netplay.js` — `window.NETPLAY`。`rooms` テーブルを使うオンライン対戦（ロビー・ポーリング・切断表示）と
+  ローカル2Pの受け渡し画面。書き込みはルームごとに順番どおり送信、`pushState(id,st,{match})` で条件付き更新、
+  `startPoll(id,ms,cb,{onGone})` でルーム削除（相手の退出）を検知。表示中のロビー等は言語切替に追従。
+  `showHandoff(name,lang,cb,{hint})` はヒント文を差し替え可能で、オーバーレイ要素を返す。
+- `track.js` — `TRACK.result('win'|'loss'|'draw')`。CPU戦・オンラインの1ゲームにつき1回だけ記録（ローカル2Pでは記録しない）。
+- `sound.js`（BGM/効果音、右下）、`cards.js`（トランプ描画）、`nav.js`（「← ARCADE」ボタン。クリック時に `window` へキャンセル可能な `arcade:leave` イベントを送るので、オンライン中のゲームは相手に退出を通知できる）。
+
+`sw.js` はこれらとゲームをプリキャッシュします。共有ファイルを追加・更新したら `CACHE` のバージョンを上げてください。
 
 ## Supabase セットアップ
 

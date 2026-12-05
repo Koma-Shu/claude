@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
 <script src="../../sbauth.js"></script>
-<script src="../../ratings.js"></script>
+<script src="../../gamekit.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>CHESS</title>
   <style>
@@ -14,16 +14,15 @@
     .cap-box { display:flex; align-items:center; gap:4px; padding:4px 10px; border-radius:16px; border:1px solid #222; min-width:60px; }
     .cap-label { color:#555; font-size:0.65rem; }
     .cap-pieces { color:#aaa; letter-spacing:1px; font-size:0.75rem; min-width:20px; }
-    #status { font-size:0.78rem; color:#666; margin-bottom:6px; height:1.2em; text-align:center; letter-spacing:1px; min-width:200px; }
-    #mode-buttons { display:flex; gap:10px; margin-bottom:8px; }
-    .mbtn { padding:7px 18px; border-radius:6px; border:1px solid #333; background:#13131f; color:#666; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:1px; transition:all .15s; }
+    #status { font-size:0.82rem; color:#666; margin-bottom:6px; min-height:1.2em; text-align:center; letter-spacing:1px; min-width:200px; }
+    #mode-buttons { display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; justify-content:center; }
+    .mbtn { padding:7px 14px; border-radius:6px; border:1px solid #333; background:#13131f; color:#666; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:1px; transition:all .15s; }
     .mbtn:hover { border-color:#555; color:#aaa; }
     .mbtn.active { border-color:#e8c84a; color:#e8c84a; background:#1a1500; }
     #diff-row { display:flex; gap:6px; margin-bottom:8px; }
     .dbtn { padding:5px 14px; border-radius:6px; border:1px solid #333; background:#13131f; color:#555; font-family:'Courier New',monospace; font-size:0.72rem; cursor:pointer; transition:all .15s; }
     .dbtn:hover { border-color:#555; color:#aaa; }
     .dbtn.active { border-color:#e8c84a; color:#e8c84a; background:#1a1500; }
-    #lang-btn { position:fixed; top:14px; left:14px; background:#1e1e2e; border:1px solid #444; border-radius:6px; color:#888; font-family:'Courier New',monospace; font-size:0.72rem; padding:5px 10px; cursor:pointer; z-index:10; }
     #online-panel { display:none; flex-direction:column; align-items:center; gap:10px; background:#13131f; border:1px solid #222; border-radius:10px; padding:14px; width:100%; max-width:320px; margin-bottom:10px; }
     #online-panel.open { display:flex; }
     .obtn { width:100%; padding:9px; border-radius:6px; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:1px; border:none; }
@@ -45,26 +44,19 @@
     .promo-btn:hover { border-color:#e8c84a; background:#1a1500; }
     #btn-resign { display:none; margin-bottom:8px; padding:7px 22px; border-radius:6px; border:1px solid #884422; background:#1a0a00; color:#cc6644; font-family:'Courier New',monospace; font-size:0.78rem; cursor:pointer; letter-spacing:2px; transition:all .15s; }
     #btn-resign:hover { border-color:#ff6644; color:#ff6644; }
-    #help-toggle { position:fixed; top:14px; right:14px; background:#1e1e2e; border:1px solid #444; border-radius:6px; color:#888; font-family:'Courier New',monospace; font-size:0.72rem; padding:5px 10px; cursor:pointer; z-index:10; }
-    #help-panel { display:none; position:fixed; top:44px; right:14px; background:#13131f; border:1px solid #333; border-radius:8px; padding:14px 16px; z-index:10; min-width:220px; font-size:0.72rem; }
-    #help-panel.open { display:block; }
-    .hp-t { font-size:0.6rem; letter-spacing:3px; color:#555; margin-bottom:8px; }
-    .hp-n { color:#444; line-height:1.9; }
-    #rating-section { margin-top:16px; width:100%; max-width:480px; border-top:1px solid #222; padding-top:14px; }
-    #rtoggle { cursor:pointer; font-size:0.8rem; color:#555; letter-spacing:2px; text-align:center; padding:6px; }
-    #rtoggle:hover { color:#e8c84a; }
-    #rform { display:none; margin-top:12px; }
-    #rform.open { display:block; }
-    #star-input { display:flex; gap:6px; justify-content:center; margin-bottom:10px; }
-    .star { font-size:1.8rem; cursor:pointer; color:#333; }
-    .star.active { color:#ffd700; }
-    #cmt { width:100%; background:#0d0d1a; border:1px solid #333; border-radius:6px; color:#ccc; font-family:'Courier New',monospace; font-size:0.78rem; padding:8px; resize:vertical; min-height:60px; margin-bottom:10px; }
-    #rsub { display:block; width:100%; padding:9px; background:linear-gradient(135deg,#e8c84a,#aa8800); border:none; border-radius:6px; color:#000; font-family:'Courier New',monospace; font-size:0.8rem; letter-spacing:2px; cursor:pointer; font-weight:bold; }
-    #rlist { margin-top:14px; }
-    .ri { border-top:1px solid #1a1a2a; padding:8px 0; font-size:0.75rem; }
-    .rs { color:#ffd700; } .rd { color:#444; margin-left:8px; font-size:0.65rem; } .rc { color:#777; margin-top:4px; }
-    .avg-d { text-align:center; font-size:0.8rem; color:#666; margin-bottom:6px; }
-    .avg-d span { color:#ffd700; }
+    #rating-slot { margin-top:16px; width:100%; max-width:480px; }
+    #status.mine { color:#00d4aa; }
+    #status.wait { color:#777; }
+    #status.over { color:#e8c84a; }
+    .cap-box.turn { border-color:#00d4aa; box-shadow:0 0 8px rgba(0,212,170,0.35); }
+    .cap-box .you { color:#00d4aa; font-size:0.6rem; }
+    #online-msg.err { color:#ff6b6b; }
+    #btn-again { display:none; margin-bottom:8px; padding:8px 24px; border-radius:6px; border:1px solid #00d4aa; background:#00221c; color:#00d4aa; font-family:'Courier New',monospace; font-size:0.8rem; cursor:pointer; letter-spacing:2px; }
+    #btn-again:hover { background:#003a30; }
+    #btn-again.pulse { animation:pulse 1s ease-in-out infinite alternate; }
+    #btn-again:disabled { opacity:0.5; cursor:default; animation:none; }
+    @keyframes pulse { from { box-shadow:0 0 0 rgba(0,212,170,0); } to { box-shadow:0 0 14px rgba(0,212,170,0.7); } }
+    canvas.locked { cursor:default; }
     .back { display:block; margin-top:14px; font-size:0.75rem; color:#444; text-decoration:none; letter-spacing:2px; text-align:center; }
     .back:hover { color:#888; }
   </style>
@@ -72,11 +64,10 @@
 <script src="../../track.js"></script>
 </head>
 <body>
-<button id="lang-btn">EN</button>
 <h1>CHESS</h1>
 <div id="info-bar">
-  <div class="cap-box"><span class="cap-label" id="lbl-white">白</span><span class="cap-pieces" id="cap-w"></span></div>
-  <div class="cap-box"><span class="cap-label" id="lbl-black">黒</span><span class="cap-pieces" id="cap-b"></span></div>
+  <div class="cap-box" id="box-w"><span class="cap-label" id="lbl-white">白</span><span class="you" id="you-w"></span><span class="cap-pieces" id="cap-w"></span></div>
+  <div class="cap-box" id="box-b"><span class="cap-label" id="lbl-black">黒</span><span class="you" id="you-b"></span><span class="cap-pieces" id="cap-b"></span></div>
 </div>
 <div id="status">vs CPU モード</div>
 <div id="mode-buttons">
@@ -115,70 +106,61 @@
   </div>
 </div>
 <button id="btn-resign">投了</button>
-<button id="help-toggle">? ルール</button>
-<div id="help-panel">
-  <div class="hp-t">CHESS RULES</div>
-  <div class="hp-n" id="help-content">
-    ♙ 白が先手（下側）<br>
-    ● 駒をクリックして移動先を選択<br>
-    ● キング取られたら負け（チェックメイト）<br>
-    ● スペシャル: キャスリング、アンパッサン、ポーン成り<br>
-    ● ステールメイトで引き分け
-  </div>
-</div>
-<div id="rating-section">
-  <div class="avg-d" id="avg-d"></div>
-  <div id="rtoggle">★ <span id="lbl-rate">このゲームを評価する</span></div>
-  <div id="rform">
-    <div id="star-input">
-      <span class="star" data-v="1">★</span><span class="star" data-v="2">★</span>
-      <span class="star" data-v="3">★</span><span class="star" data-v="4">★</span>
-      <span class="star" data-v="5">★</span>
-    </div>
-    <textarea id="cmt" placeholder="コメント（任意）..."></textarea>
-    <button id="rsub">送信</button>
-  </div>
-  <div id="rlist"></div>
-</div>
+<button id="btn-again">もう一度</button>
+<div id="rating-slot"></div>
 <a href="arcade.html" class="back">← ARCADE</a>
 
 <script>
 const LANG={
-  ja:{yourTurn:'♙ あなたの番（白）',cpuThink:'CPU 思考中...',win:'あなたの勝ち！🎉',cpuWin:'CPU の勝ち',opWin:'相手の勝ち',draw:'引き分け',resign:'投了',resignMsg:'投了しますか？',weak:'弱い',normal:'普通',strong:'強い',checkmate:'チェックメイト',stalemate:'ステールメイト — 引き分け',check:'チェック！⚠',
-      whiteTurn:'♙ 白の番',blackTurn:'♟ 黒の番',checkWhite:'チェック！⚠ 白の番',checkBlack:'チェック！⚠ 黒の番',
-      yourTurnW:'♙ あなたの番',yourTurnB:'♟ あなたの番',oppTurnW:'♙ 相手の番',oppTurnB:'♟ 相手の番',
+  ja:{yourTurn:'♙ あなたの番（白）',cpuThink:'CPU 思考中...',win:'あなたの勝ち！🎉',cpuWin:'CPU の勝ち',opWin:'相手の勝ち',draw:'引き分け',resign:'投了',resignMsg:'投了しますか？',weak:'弱い',normal:'普通',strong:'強い',checkmate:'チェックメイト',stalemate:'ステールメイト',check:'チェック！⚠',
+      whiteTurn:'♙ 白の番',blackTurn:'♟ 黒の番',
+      myTurnOn:'{s} あなたの番（{c}）',oppTurnOn:'{s} 相手の番（{c}）— お待ちください',
       whiteLabel:'白',blackLabel:'黒',onlineMode:'オンライン 2P',localMode:'ローカル 2P',
-      wWins:'白の勝ち！',bWins:'黒の勝ち！',helpBtn:'? ルール',
-      rateGame:'このゲームを評価する',roomCode:'ルームコード',shareCode:'相手にこのコードを伝えてください',
-      codePlaceholder:'コードを入力',joinBtn:'参加',submitBtn:'送信',commentPlaceholder:'コメント（任意）...',
-      noRatings:'まだ評価がありません',enter6:'6文字のコードを入力してください',
-      roomNotFound:'ルームが見つかりません',roomStarted:'このルームは既に開始済みです',
-      createRoom:'ルームを作成（あなたが白）',waiting:'相手の接続を待っています...',
-      connected:'相手が接続しました！あなたは白（先手）',joined:'接続しました！あなたは黒（後手）',
+      wWins:'白の勝ち！',bWins:'黒の勝ち！',you:'あなた',
+      roomCode:'ルームコード',shareCode:'相手にこのコードを伝えてください',
+      codePlaceholder:'コードを入力',joinBtn:'参加',
+      enter6:'6文字のコードを入力してください',
+      roomNotFound:'ルームが見つかりません（コードを確認してください）',roomStarted:'このルームは既に満員か開始済みです',
+      createRoom:'ルームを作成',waiting:'相手の接続を待っています...',
+      connected:'相手が接続しました！',joined:'接続しました！',youAre:'あなたは{c}です',
       createLabel:'ルームを作成するか参加してください',createFail:'作成失敗: ',joinFail:'参加失敗: ',
-      resignWin:'投了 — {w}の勝ち！',gameEnd:'ゲーム終了 — {msg}',
-      checkmateWin:'チェックメイト — {w}の勝ち！',promoTitle:'PROMOTION — 成駒を選択',
-      helpContent:'♙ 白が先手（下側）<br>● 駒をクリックして移動先を選択<br>● キング取られたら負け（チェックメイト）<br>● スペシャル: キャスリング、アンパッサン、ポーン成り<br>● ステールメイトで引き分け'},
-  en:{yourTurn:'♙ Your turn (White)',cpuThink:'CPU thinking...',win:'You win! 🎉',cpuWin:'CPU wins',opWin:'Opponent wins',draw:'Draw',resign:'Resign',resignMsg:'Resign?',weak:'Weak',normal:'Normal',strong:'Strong',checkmate:'Checkmate',stalemate:'Stalemate — Draw',check:'Check! ⚠',
-      whiteTurn:'♙ White\'s turn',blackTurn:'♟ Black\'s turn',checkWhite:'Check! ⚠ White\'s turn',checkBlack:'Check! ⚠ Black\'s turn',
-      yourTurnW:'♙ Your turn',yourTurnB:'♟ Your turn',oppTurnW:'♙ Opponent\'s turn',oppTurnB:'♟ Opponent\'s turn',
+      resigned:'{c}が投了',fifty:'50手ルール',material:'駒不足',left:'相手が退出しました',
+      promoTitle:'PROMOTION — 成駒を選択',newGame:'▶ もう一度',rematch:'↻ 再戦',rematchReq:'↻ 再戦をリクエスト',
+      rematchSent:'再戦をリクエストしました。ホストの開始を待っています…',oppWantsRematch:'相手が再戦を希望しています！',
+      rematchStart:'再戦開始！ {y}',oppLeft:'相手が退出しました（ルーム終了）',connErr:'通信エラー — 再送信します…',
+      leaveConfirm:'対局中です。退出すると投了になります。よろしいですか？',
+      waitHost:'ホストが再戦を開始すると自動で始まります'},
+  en:{yourTurn:'♙ Your turn (White)',cpuThink:'CPU thinking...',win:'You win! 🎉',cpuWin:'CPU wins',opWin:'Opponent wins',draw:'Draw',resign:'Resign',resignMsg:'Resign?',weak:'Weak',normal:'Normal',strong:'Strong',checkmate:'Checkmate',stalemate:'Stalemate',check:'Check! ⚠',
+      whiteTurn:'♙ White\'s turn',blackTurn:'♟ Black\'s turn',
+      myTurnOn:'{s} Your turn ({c})',oppTurnOn:'{s} Opponent\'s turn ({c}) — please wait',
       whiteLabel:'White',blackLabel:'Black',onlineMode:'Online 2P',localMode:'Local 2P',
-      wWins:'White wins!',bWins:'Black wins!',helpBtn:'? Rules',
-      rateGame:'Rate this game',roomCode:'Room Code',shareCode:'Share this code with opponent',
-      codePlaceholder:'Enter code',joinBtn:'Join',submitBtn:'Submit',commentPlaceholder:'Comment (optional)...',
-      noRatings:'No ratings yet',enter6:'Enter a 6-character code',
-      roomNotFound:'Room not found',roomStarted:'This room has already started',
-      createRoom:'Create room (you play White)',waiting:'Waiting for opponent...',
-      connected:'Opponent joined! You play White',joined:'Connected! You play Black',
+      wWins:'White wins!',bWins:'Black wins!',you:'YOU',
+      roomCode:'Room Code',shareCode:'Share this code with opponent',
+      codePlaceholder:'Enter code',joinBtn:'Join',
+      enter6:'Enter a 6-character code',
+      roomNotFound:'Room not found (check the code)',roomStarted:'This room is full or has already started',
+      createRoom:'Create room',waiting:'Waiting for opponent...',
+      connected:'Opponent joined!',joined:'Connected!',youAre:'You play {c}',
       createLabel:'Create or join a room',createFail:'Create failed: ',joinFail:'Join failed: ',
-      resignWin:'Resigned — {w} wins!',gameEnd:'Game over — {msg}',
-      checkmateWin:'Checkmate — {w} wins!',promoTitle:'PROMOTION — Choose piece',
-      helpContent:'♙ White goes first (bottom)<br>● Click a piece then click destination<br>● Checkmate the king to win<br>● Special: castling, en passant, pawn promotion<br>● Stalemate is a draw'}
+      resigned:'{c} resigned',fifty:'50-move rule',material:'Insufficient material',left:'Your opponent left',
+      promoTitle:'PROMOTION — Choose piece',newGame:'▶ New game',rematch:'↻ Rematch',rematchReq:'↻ Request rematch',
+      rematchSent:'Rematch requested. Waiting for the host to start…',oppWantsRematch:'Opponent wants a rematch!',
+      rematchStart:'Rematch! {y}',oppLeft:'Opponent left (room closed)',connErr:'Network error — retrying…',
+      leaveConfirm:'A game is in progress. Leaving counts as resigning. Continue?',
+      waitHost:'The rematch starts automatically when the host starts it'}
 };
-let lang = localStorage.getItem('lang') || 'ja';
+const HELP={
+  ja:'<h3>遊び方</h3><ul><li>白が先手。駒をクリック（タップ）→ 緑の点の移動先をクリック。</li><li>相手のキングをチェックメイトすれば勝ち。</li><li>キャスリング（キングを2マス横へ）、アンパッサン、ポーン成り（成駒を選択）に対応。</li><li>引き分け: ステールメイト / 50手ルール / 駒不足（K対K、K+B/N対K）。</li></ul>'+
+     '<h3>モード</h3><ul><li><b>vs CPU</b>: あなたが白。弱い=ランダム / 普通=2手読み / 強い=3手読み。</li><li><b>ローカル 2P</b>: 1台で交互に指します（戦績は記録されません）。</li><li><b>オンライン 2P</b>: ルームを作成し6文字のコードを相手に伝えます。最初はホストが白。黒の人は盤面が反転して自分の駒が手前になります。</li><li><b>再戦</b>: 終局後、ホストが「再戦」を押すと新しい対局が始まり、<b>先手・後手（白黒）が入れ替わります</b>。ゲストは「再戦をリクエスト」でホストに知らせられ、ホストが開始すると自動で始まります。</li></ul>'+
+     '<p>投了は自分の手番のときに押せます。オンライン対局中に別モードへ移ると投了扱いになります。</p>',
+  en:'<h3>How to play</h3><ul><li>White moves first. Click (tap) a piece, then a green-dot destination.</li><li>Checkmate the opposing king to win.</li><li>Castling (move the king two squares), en passant and promotion (choose a piece) are supported.</li><li>Draws: stalemate / 50-move rule / insufficient material (K v K, K+B/N v K).</li></ul>'+
+     '<h3>Modes</h3><ul><li><b>vs CPU</b>: you play White. Weak = random, Normal = 2-ply, Strong = 3-ply search.</li><li><b>Local 2P</b>: pass-and-play on one device (no stats recorded).</li><li><b>Online 2P</b>: create a room and share the 6-character code. The host plays White first. The Black player sees the board flipped so their pieces are at the bottom.</li><li><b>Rematch</b>: after the game, the host presses "Rematch" to start a new game and <b>colours swap</b>. The guest can press "Request rematch" to notify the host; the guest follows automatically when the host starts.</li></ul>'+
+     '<p>You can resign on your own turn. Switching mode during an online game counts as resigning.</p>'
+};
+let lang = GAMEKIT.lang();
 function T(k,vars={}){let s=LANG[lang][k]||LANG.ja[k]||k;Object.entries(vars).forEach(([v,val])=>s=s.replace('{'+v+'}',val));return s;}
+function colorName(cl){return cl===1?T('whiteLabel'):T('blackLabel');}
 function applyLang(){
-  document.getElementById('lang-btn').textContent=lang==='ja'?'EN':'JA';
   document.documentElement.lang=lang;
   document.getElementById('lbl-online').textContent=T('onlineMode');
   document.getElementById('lbl-local').textContent=T('localMode');
@@ -190,21 +172,15 @@ function applyLang(){
   document.getElementById('lbl-sharecode').textContent=T('shareCode');
   document.getElementById('code-input').placeholder=T('codePlaceholder');
   document.getElementById('btn-join').textContent=T('joinBtn');
-  document.getElementById('help-toggle').textContent=T('helpBtn');
-  document.getElementById('help-content').innerHTML=T('helpContent');
   document.getElementById('promo-title').textContent=T('promoTitle');
-  document.getElementById('lbl-rate').textContent=T('rateGame');
-  document.getElementById('cmt').placeholder=T('commentPlaceholder');
-  document.getElementById('rsub').textContent=T('submitBtn');
   document.querySelectorAll('.dbtn').forEach(b=>b.textContent=T(b.dataset.d));
+  if (typeof refreshUI==='function' && board) refreshUI();
 }
-document.getElementById('lang-btn').addEventListener('click',()=>{
-  lang=lang==='ja'?'en':'ja';
-  localStorage.setItem('lang',lang);
-  applyLang();
-});
+GAMEKIT.langButton(l=>{ lang=l; applyLang(); });
+GAMEKIT.help(HELP);
+GAMEKIT.rating('chess',{mount:'#rating-slot'});
 let difficulty='weak';
-document.querySelectorAll('.dbtn').forEach(b=>b.addEventListener('click',()=>{difficulty=b.dataset.d;document.querySelectorAll('.dbtn').forEach(x=>x.classList.toggle('active',x===b));if(!gameOver)startGame();}));
+document.querySelectorAll('.dbtn').forEach(b=>b.addEventListener('click',()=>{difficulty=b.dataset.d;document.querySelectorAll('.dbtn').forEach(x=>x.classList.toggle('active',x===b));if(mode==='cpu')startGame();}));
 const SUPABASE_URL = ARCADE_SB.url;
 const SUPABASE_KEY = ARCADE_SB.key;
 const GAME = 'chess';
@@ -224,11 +200,17 @@ const PIECE_VAL = {K:0,Q:9,R:5,B:3.2,N:3,P:1};
 const PIECE_SYM_CAP = {Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
 
 let board, turn, gameOver, selectedCell, legalMoves, lastMove;
-let castleRights, enPassantSq, halfMoves, captured;
+let castleRights, enPassantSq, halfMoves=0, captured;
 let mode = 'cpu';
 let myColor = 1, cpuColor = 2, cpuBusy = false;
 let roomId = null, myRole = null, pollTid = null, lastMoveCount = -1;
-let promoResolve = null, promoPending = null;
+let promoResolve = null, moveLock = false;
+let gen = 0;            // bumps on every new game: stale CPU timers / promo prompts are ignored
+let resultDone = false; // finishGame() (sound + TRACK.result) runs once per game
+let endInfo = null;     // {winner:1|2|3, reason}
+// online
+let round = 0, hostColor = 1, waitingGuest = false, remoteSt = null;
+let rematchAsked = false, rematchNoticed = false, oppGone = false, pushing = false;
 
 function mkBoard() {
   const b = Array.from({length:8},()=>Array(8).fill(null));
@@ -395,6 +377,9 @@ function applyMove(b, fr, fc, tr, tc, special, promoType, cr, ep) {
   if (p.t==='K') { ncr[p.cl].k=false; ncr[p.cl].q=false; }
   if (fr===7&&fc===7) ncr[1].k=false; if (fr===7&&fc===0) ncr[1].q=false;
   if (fr===0&&fc===7) ncr[2].k=false; if (fr===0&&fc===0) ncr[2].q=false;
+  // A rook captured on its home square also loses that castling right
+  if (tr===7&&tc===7) ncr[1].k=false; if (tr===7&&tc===0) ncr[1].q=false;
+  if (tr===0&&tc===7) ncr[2].k=false; if (tr===0&&tc===0) ncr[2].q=false;
   return {nb, cap, newEp, ncr};
 }
 
@@ -470,37 +455,59 @@ function cpuPickMove(b, cl, cr, ep) {
 }
 
 // --- Draw ---
+// Online Black sees the board flipped (own pieces at the bottom). Board coords (r,c) never change;
+// only the screen mapping does.
+function isFlipped() { return mode==='online' && myColor===2; }
 function resize() {
   CELL=Math.floor(Math.min(window.innerWidth-20,480)/8);
   SZ=CELL*8; canvas.width=SZ; canvas.height=SZ;
   document.getElementById('canvas-wrap').style.width=SZ+'px';
 }
 
+function canMove() {
+  if (gameOver||cpuBusy||moveLock) return false;
+  if (mode==='local') return true;
+  if (mode==='online'&&(!roomId||waitingGuest)) return false;
+  return turn===myColor;
+}
+
 function draw() {
+  const fl=isFlipped();
+  const X=c=>(fl?7-c:c)*CELL, Y=r=>(fl?7-r:r)*CELL;
   for (let r=0;r<8;r++) for (let c=0;c<8;c++) {
     const light=(r+c)%2===0;
     ctx.fillStyle=light?'#f0d9b5':'#b58863';
-    ctx.fillRect(c*CELL,r*CELL,CELL,CELL);
+    ctx.fillRect(X(c),Y(r),CELL,CELL);
+  }
+  // Last move (also shows the opponent's / CPU's last move)
+  if (lastMove) {
+    ctx.fillStyle='rgba(20,200,80,0.3)';
+    ctx.fillRect(X(lastMove.fc),Y(lastMove.fr),CELL,CELL);
+    ctx.fillRect(X(lastMove.tc),Y(lastMove.tr),CELL,CELL);
   }
   // Selected
   if (selectedCell) {
     ctx.fillStyle='rgba(255,255,0,0.4)';
-    ctx.fillRect(selectedCell.c*CELL,selectedCell.r*CELL,CELL,CELL);
+    ctx.fillRect(X(selectedCell.c),Y(selectedCell.r),CELL,CELL);
   }
-  // Last move
-  if (lastMove) {
-    ctx.fillStyle='rgba(20,200,80,0.3)';
-    ctx.fillRect(lastMove.fc*CELL,lastMove.fr*CELL,CELL,CELL);
-    ctx.fillRect(lastMove.tc*CELL,lastMove.tr*CELL,CELL,CELL);
+  // King in check
+  if (board && (!gameOver||(endInfo&&endInfo.reason==='mate')) && inCheck(board,turn)) {
+    const k=findKing(board,turn);
+    if (k) {
+      const cx=X(k[1])+CELL/2, cy=Y(k[0])+CELL/2;
+      const g=ctx.createRadialGradient(cx,cy,CELL*0.1,cx,cy,CELL*0.7);
+      g.addColorStop(0,'rgba(255,40,40,0.85)'); g.addColorStop(1,'rgba(255,40,40,0)');
+      ctx.fillStyle=g; ctx.fillRect(X(k[1]),Y(k[0]),CELL,CELL);
+    }
   }
   // Legal moves
   if (legalMoves) {
     legalMoves.forEach(m=>{
-      if (board[m.r][m.c]) {
+      if (board[m.r][m.c]||m.special==='ep') {
         ctx.strokeStyle='rgba(255,50,50,0.7)'; ctx.lineWidth=3;
-        ctx.strokeRect(m.c*CELL+2,m.r*CELL+2,CELL-4,CELL-4);
+        ctx.strokeRect(X(m.c)+2,Y(m.r)+2,CELL-4,CELL-4);
       } else {
-        ctx.beginPath(); ctx.arc(m.c*CELL+CELL/2,m.r*CELL+CELL/2,CELL*0.18,0,Math.PI*2);
+        ctx.beginPath(); ctx.arc(X(m.c)+CELL/2,Y(m.r)+CELL/2,CELL*0.18,0,Math.PI*2);
         ctx.fillStyle='rgba(50,200,100,0.55)'; ctx.fill();
       }
     });
@@ -510,17 +517,16 @@ function draw() {
   for (let r=0;r<8;r++) for (let c=0;c<8;c++) {
     const p=board[r][c]; if (!p) continue;
     const sym=SYMS[p.cl+''+p.t];
+    const x=X(c)+CELL/2, y=Y(r)+CELL/2;
     ctx.font=`${CELL*0.72}px serif`;
     if (p.cl===1) {
       ctx.fillStyle='#f5f5f5';
       ctx.strokeStyle='#333'; ctx.lineWidth=2;
-      ctx.strokeText(sym,c*CELL+CELL/2,r*CELL+CELL/2);
-      ctx.fillText(sym,c*CELL+CELL/2,r*CELL+CELL/2);
+      ctx.strokeText(sym,x,y); ctx.fillText(sym,x,y);
     } else {
       ctx.fillStyle='#111';
       ctx.strokeStyle='rgba(255,255,255,0.4)'; ctx.lineWidth=1;
-      ctx.strokeText(sym,c*CELL+CELL/2,r*CELL+CELL/2);
-      ctx.fillText(sym,c*CELL+CELL/2,r*CELL+CELL/2);
+      ctx.strokeText(sym,x,y); ctx.fillText(sym,x,y);
     }
   }
   // Coords
@@ -529,10 +535,11 @@ function draw() {
     const light=i%2===0;
     ctx.fillStyle=light?'#b58863':'#f0d9b5';
     ctx.textAlign='left'; ctx.textBaseline='top';
-    ctx.fillText(8-i, 2, i*CELL+2);
+    ctx.fillText(fl?i+1:8-i, 2, i*CELL+2);
     ctx.textAlign='right'; ctx.textBaseline='bottom';
-    ctx.fillText('abcdefgh'[i], (i+1)*CELL-2, SZ-2);
+    ctx.fillText((fl?'hgfedcba':'abcdefgh')[i], (i+1)*CELL-2, SZ-2);
   }
+  canvas.classList.toggle('locked',!canMove());
   updateCaptured();
 }
 
@@ -543,25 +550,88 @@ function updateCaptured() {
   document.getElementById('cap-b').textContent=bcap||'-';
 }
 
-function setStatus(msg) { document.getElementById('status').textContent=msg; }
+// --- Status / turn indicator ---
+function setStatus(msg,cls) { const el=document.getElementById('status'); el.textContent=msg; el.className=cls||''; }
+let onlineMsg=[]; // [[key,vars],...] so it can be re-localized
+function setOnlineMsg(parts,err) {
+  onlineMsg=parts||[]; const el=document.getElementById('online-msg');
+  el.textContent=onlineMsg.map(([k,v])=>T(k,v||{})).join(' ');
+  el.classList.toggle('err',!!err); el.dataset.err=err?'1':'';
+}
+function turnText() {
+  const chk=inCheck(board,turn)?T('check')+' ':'';
+  const s=turn===1?'♙':'♟';
+  if (mode==='cpu') return turn===myColor?[chk+T('yourTurn'),'mine']:[T('cpuThink'),'wait'];
+  if (mode==='local') return [chk+(turn===1?T('whiteTurn'):T('blackTurn')),'mine'];
+  return turn===myColor?[chk+T('myTurnOn',{s,c:colorName(turn)}),'mine']:[chk+T('oppTurnOn',{s,c:colorName(turn)}),'wait'];
+}
+function endText() {
+  const {winner,reason}=endInfo;
+  const why=reason==='mate'?T('checkmate'):reason==='stalemate'?T('stalemate'):reason==='fifty'?T('fifty')
+    :reason==='material'?T('material'):reason==='left'?T('left'):T('resigned',{c:colorName(3-winner)});
+  const who=winner===3?T('draw'):mode==='local'?(winner===1?T('wWins'):T('bWins'))
+    :winner===myColor?T('win'):mode==='cpu'?T('cpuWin'):T('opWin');
+  return why+' — '+who;
+}
+function refreshUI() {
+  const inRoom=mode==='online'&&roomId&&!oppGone;
+  if (mode==='online'&&!roomId) setStatus(T('createLabel'),'wait');
+  else if (mode==='online'&&waitingGuest) setStatus(T('waiting'),'wait');
+  else if (gameOver&&endInfo) setStatus(endText(),'over');
+  else if (mode==='online'&&oppGone) setStatus(T('oppLeft'),'over');
+  else { const [m,c]=turnText(); setStatus(m,c); }
+  const live=!gameOver&&!(mode==='online'&&(!roomId||waitingGuest));
+  document.getElementById('box-w').classList.toggle('turn',live&&turn===1);
+  document.getElementById('box-b').classList.toggle('turn',live&&turn===2);
+  const showYou=mode==='cpu'||(inRoom&&!waitingGuest);
+  document.getElementById('you-w').textContent=showYou&&myColor===1?'('+T('you')+')':'';
+  document.getElementById('you-b').textContent=showYou&&myColor===2?'('+T('you')+')':'';
+  // online panel: hide create/join while seated in a room
+  document.getElementById('btn-create').style.display=inRoom?'none':'';
+  document.getElementById('join-row').style.display=inRoom?'none':'flex';
+  document.getElementById('code-display').style.display=inRoom&&myRole==='host'?'block':'none';
+  if (onlineMsg.length) setOnlineMsg(onlineMsg,document.getElementById('online-msg').dataset.err==='1');
+  updateResignBtn(); updateAgainBtn(); draw();
+}
 function updateResignBtn() {
-  const can=!gameOver&&!cpuBusy&&(mode==='local'?true:turn===myColor);
+  const can=!gameOver&&!cpuBusy&&!moveLock&&(mode==='local'||(turn===myColor&&!(mode==='online'&&(!roomId||waitingGuest))));
   document.getElementById('btn-resign').style.display=can?'inline-block':'none';
 }
+function updateAgainBtn() {
+  const b=document.getElementById('btn-again');
+  let show=false,label='',dis=false,pulse=false;
+  if (gameOver&&endInfo) {
+    if (mode==='cpu'||mode==='local') { show=true; label=T('newGame'); }
+    else if (mode==='online'&&roomId&&!oppGone) {
+      show=true;
+      if (myRole==='host') { label=T('rematch'); pulse=!!(remoteSt&&remoteSt.rematchReq); dis=pushing; }
+      else { label=T('rematchReq'); dis=rematchAsked; }
+    }
+  }
+  b.style.display=show?'inline-block':'none'; b.textContent=label; b.disabled=dis;
+  b.classList.toggle('pulse',pulse&&!dis);
+}
 
-function startGame() {
+// --- Game flow ---
+function closePromo() {
+  document.getElementById('promo-modal').classList.remove('open');
+  if (promoResolve) { const r=promoResolve; promoResolve=null; r(null); }
+}
+function resetBoardState() {
+  gen++; closePromo();
   board=mkBoard(); turn=1; gameOver=false; selectedCell=null; legalMoves=null; lastMove=null;
   castleRights={1:{k:true,q:true},2:{k:true,q:true}};
-  enPassantSq=null; captured=[]; cpuBusy=false; myColor=1; cpuColor=2;
-  setStatus(T('yourTurn'));
-  draw(); updateResignBtn();
+  enPassantSq=null; halfMoves=0; captured=[]; cpuBusy=false; moveLock=false;
+  resultDone=false; endInfo=null;
+}
+function startGame() {
+  resetBoardState();
+  myColor=1; cpuColor=2;
+  refreshUI();
 }
 
 async function handleClick(r, c) {
-  if (gameOver||cpuBusy) return;
-  if (mode==='cpu'&&turn!==myColor) return;
-  if (mode==='online'&&turn!==myColor) return;
-
+  if (!canMove()) return;
   const p=board[r][c];
   if (selectedCell) {
     const mv=legalMoves?.find(m=>m.r===r&&m.c===c);
@@ -583,34 +653,47 @@ async function handleClick(r, c) {
   }
 }
 
-async function executeMove(fr,fc,tr,tc,special) {
+function isPromoMove(p,tr) { return p.t==='P'&&((p.cl===1&&tr===0)||(p.cl===2&&tr===7)); }
+
+// Apply a move to the live game state (human or CPU). Turn passes to the other side.
+function commitMove(fr,fc,tr,tc,special,promoType) {
   const p=board[fr][fc];
-  let promoType=null;
-  if (p.t==='P'&&((p.cl===1&&tr===0)||(p.cl===2&&tr===7))) {
-    promoType=await askPromo(p.cl);
-  }
+  const promo=isPromoMove(p,tr);
   const {nb,cap,newEp,ncr}=applyMove(board,fr,fc,tr,tc,special,promoType,castleRights,enPassantSq);
+  halfMoves=(p.t==='P'||cap.length)?0:halfMoves+1;
   board=nb; castleRights=ncr; enPassantSq=newEp;
   captured.push(...cap);
   if(window.SND){
-    if(promoType&&promoType!=='default')SND.sfx.promote();
-    else if(cap&&cap.length>0)SND.sfx.capture();
+    if(promo)SND.sfx.promote();
+    else if(cap.length>0)SND.sfx.capture();
     else SND.sfx.place();
   }
   lastMove={fr,fc,tr,tc}; selectedCell=null; legalMoves=null;
   turn=3-turn;
-  if (mode==='online') {
-    const mc=lastMoveCount+1;
-    pushOnlineMove(fr,fc,tr,tc,special,promoType,board,castleRights,enPassantSq,mc);
+}
+
+async function executeMove(fr,fc,tr,tc,special) {
+  const p=board[fr][fc];
+  const g=gen;
+  let promoType=null;
+  if (isPromoMove(p,tr)) {
+    moveLock=true; updateResignBtn(); draw();
+    promoType=await askPromo(p.cl);
+    if (g!==gen||gameOver) return;      // game was reset / ended while the dialog was open
+    moveLock=false;
+    if (!promoType) { selectedCell=null; legalMoves=null; refreshUI(); return; }
   }
-  checkEndGame();
+  commitMove(fr,fc,tr,tc,special,promoType);
+  const res=evaluateEnd();
+  if (mode==='online') { lastMoveCount++; pushState(mkState(res)); }
+  afterMove(res);
 }
 
 function askPromo(cl) {
   return new Promise(res=>{
     promoResolve=res;
     const modal=document.getElementById('promo-modal');
-    // Update symbols to match color
+    modal.dataset.color=cl;
     modal.querySelectorAll('.promo-btn').forEach(btn=>{
       const sym={Q:cl===1?'♕':'♛',R:cl===1?'♖':'♜',B:cl===1?'♗':'♝',N:cl===1?'♘':'♞'};
       btn.textContent=sym[btn.dataset.p];
@@ -621,196 +704,315 @@ function askPromo(cl) {
 document.querySelectorAll('.promo-btn').forEach(btn=>{
   btn.addEventListener('click',()=>{
     document.getElementById('promo-modal').classList.remove('open');
-    if (promoResolve) { promoResolve(btn.dataset.p); promoResolve=null; }
+    if (promoResolve) { const r=promoResolve; promoResolve=null; r(btn.dataset.p); }
   });
 });
 
-function checkEndGame() {
+function insufficientMaterial(b) {
+  const minor=[];
+  for (let r=0;r<8;r++) for (let c=0;c<8;c++) {
+    const p=b[r][c]; if (!p||p.t==='K') continue;
+    if (p.t!=='B'&&p.t!=='N') return false;
+    minor.push(p);
+  }
+  return minor.length<=1;
+}
+// Result for the side to move in the current position, or null if the game goes on.
+function evaluateEnd() {
   const cl=turn;
-  const moves=getAllLegal(board,cl,castleRights,enPassantSq);
-  draw(); updateResignBtn();
-  if (moves.length===0) {
-    gameOver=true;
-    if (inCheck(board,cl)) {
-      const ckWinner = mode==='local' ? (cl===1?T('bWins'):T('wWins'))
-        : cl===myColor ? (mode==='cpu'?T('cpuWin'):T('opWin')) : T('win');
-      setStatus(T('checkmate')+' — '+ckWinner);
-      if(window.SND){if(mode!=='local'&&cl===myColor)SND.sfx.lose();else SND.sfx.win();}
-      if (mode!=='local'&&window.TRACK&&TRACK.result) TRACK.result(cl===myColor?'loss':'win');
-      if (mode==='online') pushGameOver(3-cl);
-    } else {
-      setStatus(T('stalemate'));
-      if(window.SND) SND.sfx.lose();
-      if (mode!=='local'&&window.TRACK&&TRACK.result) TRACK.result('draw');
-      if (mode==='online') pushGameOver(3);
-    }
-    updateResignBtn();
-    if (pollTid) { clearInterval(pollTid); pollTid=null; }
-    return;
-  }
-  if (inCheck(board,cl)) { setStatus(cl===1?T('checkWhite'):T('checkBlack')); if(window.SND)SND.sfx.check(); }
-  else setStatus(cl===1?T('whiteTurn'):T('blackTurn'));
-  if (mode==='cpu'&&turn===cpuColor) {
-    cpuBusy=true; setStatus(T('cpuThink')); updateResignBtn();
-    setTimeout(doCpu,500);
-  }
+  if (getAllLegal(board,cl,castleRights,enPassantSq).length===0)
+    return inCheck(board,cl)?{winner:3-cl,reason:'mate'}:{winner:3,reason:'stalemate'};
+  if (insufficientMaterial(board)) return {winner:3,reason:'material'};
+  if (halfMoves>=100) return {winner:3,reason:'fifty'};
+  return null;
 }
 
-function doCpu() {
-  if (gameOver) { cpuBusy=false; return; }
+function afterMove(res) {
+  if (res) { finishGame(res.winner,res.reason); return; }
+  if (inCheck(board,turn)&&window.SND) SND.sfx.check();
+  if (mode==='cpu'&&turn===cpuColor) {
+    cpuBusy=true;
+    const g=gen;
+    setTimeout(()=>doCpu(g),500);
+  }
+  refreshUI();
+}
+
+// Ends the game once: status, sound and (vs CPU / online only) TRACK.result.
+function finishGame(winner,reason) {
+  gameOver=true; cpuBusy=false; moveLock=false; selectedCell=null; legalMoves=null;
+  endInfo={winner,reason};
+  if (!resultDone) {
+    resultDone=true;
+    if (window.SND) { if (winner!==3&&(mode==='local'||winner===myColor)) SND.sfx.win(); else SND.sfx.lose(); }
+    if (mode!=='local'&&window.TRACK&&TRACK.result) TRACK.result(winner===3?'draw':winner===myColor?'win':'loss');
+    if (mode==='online') setOnlineMsg(myRole==='guest'?[['waitHost']]:[]);
+  }
+  refreshUI();
+}
+
+function doCpu(g) {
+  if (g!==gen||mode!=='cpu'||gameOver) return;   // stale timer from a previous game / mode
   const m=cpuPickMove(board,cpuColor,castleRights,enPassantSq);
   cpuBusy=false;
-  if (!m) { checkEndGame(); return; }
-  const {nb,cap,newEp,ncr}=applyMove(board,m.from.r,m.from.c,m.r,m.c,m.special,'Q',castleRights,enPassantSq);
-  board=nb; castleRights=ncr; enPassantSq=newEp;
-  captured.push(...cap);
-  lastMove={fr:m.from.r,fc:m.from.c,tr:m.r,tc:m.c};
-  turn=myColor;
-  checkEndGame();
+  if (!m) { afterMove(evaluateEnd()); return; }
+  commitMove(m.from.r,m.from.c,m.r,m.c,m.special,'Q');
+  afterMove(evaluateEnd());
 }
 
 function doResign() {
-  if (gameOver) return;
+  if (gameOver||cpuBusy||moveLock) return;
+  if (mode!=='local'&&turn!==myColor) return;
+  if (mode==='online'&&(!roomId||waitingGuest)) return;
   if (!confirm(T('resignMsg'))) return;
-  gameOver=true;
-  const loserC = mode==='local' ? turn : myColor;   // local 2P: side to move resigns
-  const winner=loserC===1?T('blackLabel'):T('whiteLabel');
-  setStatus(T('resignWin',{w:winner}));
-  if (mode!=='local'&&window.TRACK&&TRACK.result) TRACK.result('loss');
-  draw(); updateResignBtn();
-  if (mode==='online') pushGameOver(3-myColor);
-  if (pollTid) { clearInterval(pollTid); pollTid=null; }
+  const loser = mode==='local' ? turn : myColor;   // local 2P: side to move resigns
+  if (mode==='online') { lastMoveCount++; pushState(mkState({winner:3-loser,reason:'resign'})); }
+  finishGame(3-loser,'resign');
 }
 
-canvas.addEventListener('click',e=>{
+function boardFromEvent(x,y) {
   const rect=canvas.getBoundingClientRect(),sc=SZ/rect.width;
-  const c=Math.floor((e.clientX-rect.left)*sc/CELL);
-  const r=Math.floor((e.clientY-rect.top)*sc/CELL);
+  let c=Math.floor((x-rect.left)*sc/CELL), r=Math.floor((y-rect.top)*sc/CELL);
+  if (isFlipped()) { r=7-r; c=7-c; }
+  return [r,c];
+}
+canvas.addEventListener('click',e=>{
+  const [r,c]=boardFromEvent(e.clientX,e.clientY);
   if (r>=0&&r<8&&c>=0&&c<8) handleClick(r,c);
 });
 canvas.addEventListener('touchend',e=>{
   e.preventDefault();
-  const rect=canvas.getBoundingClientRect(),sc=SZ/rect.width;
   const t=e.changedTouches[0];
-  const c=Math.floor((t.clientX-rect.left)*sc/CELL);
-  const r=Math.floor((t.clientY-rect.top)*sc/CELL);
+  const [r,c]=boardFromEvent(t.clientX,t.clientY);
   if (r>=0&&r<8&&c>=0&&c<8) handleClick(r,c);
 },{passive:false});
 
-// Online
+// --- Modes ---
 function setModeBtns(activeId){
   ['btn-cpu','btn-local','btn-online'].forEach(id=>
     document.getElementById(id).classList.toggle('active', id===activeId));
 }
-document.getElementById('btn-cpu').addEventListener('click',()=>{
-  mode='cpu';
-  setModeBtns('btn-cpu');
-  document.getElementById('online-panel').classList.remove('open');
-  document.getElementById('diff-row').style.display='flex';
-  if (pollTid) { clearInterval(pollTid); pollTid=null; }
-  startGame();
+function switchMode(m) {
+  if (m==='online'&&mode==='online') return;
+  if (mode==='online'&&!leaveOnline()) return;
+  mode=m;
+  setModeBtns('btn-'+m);
+  document.getElementById('online-panel').classList.toggle('open',m==='online');
+  document.getElementById('diff-row').style.display=m==='cpu'?'flex':'none';
+  if (m==='online') { resetBoardState(); gameOver=true; myColor=1; setOnlineMsg([]); refreshUI(); }
+  else startGame();
+}
+document.getElementById('btn-cpu').addEventListener('click',()=>switchMode('cpu'));
+document.getElementById('btn-local').addEventListener('click',()=>switchMode('local'));
+document.getElementById('btn-online').addEventListener('click',()=>switchMode('online'));
+document.getElementById('btn-again').addEventListener('click',()=>{
+  if (mode==='cpu'||mode==='local') startGame();
+  else if (mode==='online') { if (myRole==='host') doRematch(); else requestRematch(); }
 });
-document.getElementById('btn-local').addEventListener('click',()=>{
-  mode='local';
-  setModeBtns('btn-local');
-  document.getElementById('online-panel').classList.remove('open');
-  document.getElementById('diff-row').style.display='none';
-  if (pollTid) { clearInterval(pollTid); pollTid=null; }
-  startGame();
-  setStatus(T('whiteTurn'));
-});
-document.getElementById('btn-online').addEventListener('click',()=>{
-  mode='online'; gameOver=true;
-  document.getElementById('diff-row').style.display='none';
-  setModeBtns('btn-online');
-  document.getElementById('online-panel').classList.add('open');
-  setStatus(T('createLabel'));
-  board=mkBoard(); draw(); updateResignBtn();
-});
-document.getElementById('btn-create').addEventListener('click',async()=>{
-  const code=genCode(),tok=genTok();
-  roomId=code; myRole='host'; myColor=1; lastMoveCount=0;
-  castleRights={1:{k:true,q:true},2:{k:true,q:true}};
-  enPassantSq=null; captured=[];
-  const state={board:serBoard(mkBoard()),turn:1,moves:0,winner:0,castle:{1:{k:true,q:true},2:{k:true,q:true}},ep:null,lastMove:null};
+
+// --- Online ---
+// rooms.state = {round, hostColor, board, turn, moves, winner(0|1|2|3), reason, gameOver,
+//                castle, ep, lastMove, cap, hm, rematchReq, guestLeft}
+// `moves` is a per-round action counter (moves + resign); `round` increases on every rematch.
+// Rematch: the host writes a fresh state with round+1 and hostColor swapped (colours alternate
+// every game); the guest's poll sees the new round and resets automatically.
+function freshState(r,hc) {
+  return {round:r,hostColor:hc,board:serBoard(mkBoard()),turn:1,moves:0,winner:0,reason:null,gameOver:false,
+    castle:{1:{k:true,q:true},2:{k:true,q:true}},ep:null,lastMove:null,cap:[],hm:0,rematchReq:false,guestLeft:false};
+}
+function mkState(res) {
+  return {round,hostColor,board:serBoard(board),turn,moves:lastMoveCount,winner:res?res.winner:0,
+    reason:res?res.reason:null,gameOver:!!res,castle:castleRights,ep:enPassantSq,lastMove,
+    cap:captured.map(p=>p.cl+p.t),hm:halfMoves,rematchReq:false,guestLeft:false};
+}
+async function pushState(st,id=roomId) {
+  if (!id) return false;
+  if (id===roomId) remoteSt=st;
+  for (let i=0;i<3;i++) {
+    try {
+      await sb(`/rest/v1/rooms?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({state:st,updated_at:new Date().toISOString()})});
+      return true;
+    } catch(e) {
+      console.warn('push',e);
+      if (i===0) GAMEKIT.toast(T('connErr'));
+      await new Promise(r=>setTimeout(r,1000*(i+1)));
+    }
+  }
+  return false;
+}
+function applyRemote(st) {
+  if (!st||!st.board) return;
+  const r=st.round||1;
+  if (r<round) return;                 // stale response from before a rematch
+  remoteSt=st;
+  if (r!==round) {                     // first load or a rematch started by the host
+    const first=round===0;
+    round=r; hostColor=st.hostColor||1; myColor=myRole==='host'?hostColor:3-hostColor;
+    resetBoardState(); lastMoveCount=-1; rematchAsked=false; rematchNoticed=false;
+    const you=['youAre',{c:colorName(myColor)}];
+    if (first) setOnlineMsg([[myRole==='host'?'connected':'joined'],you]);
+    else { setOnlineMsg([you]); GAMEKIT.toast(T('rematchStart',{y:T('youAre',{c:colorName(myColor)})})); }
+  }
+  const rm=st.moves||0;
+  if (rm>lastMoveCount) {
+    const fresh=lastMoveCount>=0;      // an actual opponent action, not the initial load
+    lastMoveCount=rm; board=deserBoard(st.board); turn=st.turn;
+    castleRights=st.castle||castleRights; enPassantSq=st.ep||null; lastMove=st.lastMove||null;
+    captured=(st.cap||[]).map(x=>({cl:+x[0],t:x.slice(1)})); halfMoves=st.hm||0;
+    selectedCell=null; legalMoves=null;
+    if (st.winner>0) finishGame(st.winner,st.reason||'mate');
+    else {
+      gameOver=false;
+      if (fresh&&window.SND) { if (inCheck(board,turn)) SND.sfx.check(); else SND.sfx.place(); }
+      refreshUI();
+    }
+  }
+  if (gameOver&&myRole==='host'&&st.rematchReq&&!rematchNoticed) {
+    rematchNoticed=true; GAMEKIT.toast(T('oppWantsRematch')); setOnlineMsg([['oppWantsRematch']]); updateAgainBtn();
+  }
+  if (myRole==='host'&&st.guestLeft&&!oppGone) { oppGone=true; gameOver=true; setOnlineMsg([['oppLeft']]); stopPoll(); refreshUI(); }
+}
+let pollBusy=false;
+async function pollRoom() {
+  if (!roomId||mode!=='online'||pollBusy) return;
+  const id=roomId; pollBusy=true;
   try {
-    await sb('/rest/v1/rooms',{method:'POST',body:JSON.stringify({id:code,game:GAME,state,player1_token:tok,status:'waiting'})});
+    const rows=await sb(`/rest/v1/rooms?id=eq.${id}&select=status,state`);
+    if (id!==roomId) return;
+    if (!rows||!rows.length) { if (!waitingGuest) oppLeftGame(); return; }
+    const room=rows[0];
+    // The opponent left the page (see notifyLeave). Apply the final state first, so a mate / resign
+    // they made just before leaving keeps its real result (applyRemote ignores stale/duplicate moves).
+    if (room.status==='closed') { applyRemote(room.state); oppLeftGame(); return; }
+    if (myRole==='host'&&waitingGuest) { if (room.status==='waiting') return; waitingGuest=false; }
+    applyRemote(room.state);
+  } catch(e) { console.warn('poll',e); }
+  finally { pollBusy=false; }
+}
+// The opponent left (closed the room or deleted it): end the online game once. A game still in
+// progress counts as a win (one TRACK.result via finishGame's resultDone guard); a finished one is
+// not counted again.
+function oppLeftGame() {
+  if (oppGone) return;
+  oppGone=true; stopPoll(); closePromo();
+  if (!gameOver&&!waitingGuest) finishGame(myColor,'left');
+  gameOver=true; setOnlineMsg([['oppLeft']]); GAMEKIT.toast(T('left'));
+  if (roomId) deleteRoom(roomId);   // the leaver can no longer clean up
+  refreshUI();
+}
+function startPoll() { stopPoll(); pollTid=setInterval(pollRoom,1500); }
+function stopPoll() { if (pollTid) { clearInterval(pollTid); pollTid=null; } }
+function deleteRoom(id,keepalive) {
+  const h={'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY};
+  try {
+    fetch(SUPABASE_URL+'/rest/v1/rooms?id=eq.'+id,{method:'DELETE',headers:h,keepalive:!!keepalive}).catch(()=>{});
+    fetch(SUPABASE_URL+'/rest/v1/room_messages?room=eq.'+id,{method:'DELETE',headers:h,keepalive:!!keepalive}).catch(()=>{});
+  } catch(e) {}
+}
+// Leave the current room. An unfinished game counts as a resignation. Returns false if cancelled.
+function leaveOnline() {
+  if (!roomId) { stopPoll(); return true; }
+  const active=!gameOver&&!waitingGuest&&!oppGone;
+  if (active&&!confirm(T('leaveConfirm'))) return false;
+  const id=roomId, role=myRole;
+  if (active) {
+    lastMoveCount++;
+    const st=mkState({winner:3-myColor,reason:'resign'});
+    if (role==='guest') st.guestLeft=true;
+    pushState(st,id);
+    finishGame(3-myColor,'resign');
+  } else if (role==='guest'&&!oppGone&&remoteSt) {
+    sb(`/rest/v1/rooms?id=eq.${id}&state->>winner=neq.0`,{method:'PATCH',body:JSON.stringify({state:{...remoteSt,guestLeft:true}})}).catch(()=>{});
+  }
+  if (role==='host') { if (active) setTimeout(()=>deleteRoom(id),6000); else deleteRoom(id); }
+  stopPoll(); roomId=null; myRole=null; waitingGuest=false; oppGone=false; round=0; remoteSt=null;
+  rematchAsked=false; rematchNoticed=false; setOnlineMsg([]);
+  return true;
+}
+async function doRematch() {
+  if (myRole!=='host'||!gameOver||pushing||oppGone) return;
+  pushing=true; updateAgainBtn();
+  const st=freshState(round+1,3-hostColor);
+  const ok=await pushState(st);
+  pushing=false;
+  if (ok&&roomId) applyRemote(st); else updateAgainBtn();
+}
+async function requestRematch() {
+  if (myRole!=='guest'||!gameOver||rematchAsked||!remoteSt) return;
+  rematchAsked=true; updateAgainBtn();
+  try {
+    // Only while the round is still over, so it can never clobber a rematch the host just started.
+    await sb(`/rest/v1/rooms?id=eq.${roomId}&state->>winner=neq.0`,{method:'PATCH',body:JSON.stringify({state:{...remoteSt,rematchReq:true}})});
+    setOnlineMsg([['rematchSent']]);
+  } catch(e) { console.warn(e); rematchAsked=false; updateAgainBtn(); GAMEKIT.toast(T('connErr')); }
+}
+
+document.getElementById('btn-create').addEventListener('click',async()=>{
+  if (roomId&&!leaveOnline()) return;
+  const code=genCode(),tok=genTok();
+  const btn=document.getElementById('btn-create'); btn.disabled=true;
+  try {
+    await sb('/rest/v1/rooms',{method:'POST',body:JSON.stringify({id:code,game:GAME,state:freshState(1,1),player1_token:tok,status:'waiting'})});
+    if (mode!=='online') { deleteRoom(code); return; }
+    roomId=code; myRole='host'; myColor=1; hostColor=1; round=0; lastMoveCount=-1; waitingGuest=true; oppGone=false;
     document.getElementById('room-code').textContent=code;
-    document.getElementById('code-display').style.display='block';
-    document.getElementById('online-msg').textContent=T('waiting');
-    board=mkBoard(); turn=1; gameOver=true;
-    draw(); updateResignBtn(); pollTid=setInterval(pollRoom,2000);
-  } catch(e) { document.getElementById('online-msg').textContent=T('createFail')+e.message; }
+    resetBoardState(); gameOver=true;
+    setOnlineMsg([['waiting']]);
+    refreshUI(); startPoll();
+  } catch(e) { setOnlineMsg([['createFail',{}]],true); document.getElementById('online-msg').textContent+=e.message; }
+  finally { btn.disabled=false; }
 });
 document.getElementById('btn-join').addEventListener('click',async()=>{
   const code=document.getElementById('code-input').value.trim().toUpperCase();
-  if (code.length!==6) { alert(T('enter6')); return; }
+  if (!/^[A-Z0-9]{6}$/.test(code)) { setOnlineMsg([['enter6']],true); return; }
+  if (roomId&&!leaveOnline()) return;
   const tok=genTok();
+  const btn=document.getElementById('btn-join'); btn.disabled=true;
   try {
-    const rows=await sb(`/rest/v1/rooms?id=eq.${code}&game=eq.${GAME}`);
-    if (!rows||!rows.length) { alert(T('roomNotFound')); return; }
-    const room=rows[0];
-    if (room.status!=='waiting') { alert(T('roomStarted')); return; }
+    const rows=await sb(`/rest/v1/rooms?id=eq.${code}&game=eq.${GAME}&select=status`);
+    if (!rows||!rows.length) { setOnlineMsg([['roomNotFound']],true); return; }
+    if (rows[0].status!=='waiting') { setOnlineMsg([['roomStarted']],true); return; }
     // Atomic claim: only succeeds while the room is still 'waiting', so two
     // simultaneous joiners can't both take the guest seat.
-    const claimed=await sb(`/rest/v1/rooms?id=eq.${code}&status=eq.waiting`,{method:'PATCH',body:JSON.stringify({player2_token:tok,status:'playing'})});
-    if(!claimed||!claimed.length){ alert(T('roomStarted')); return; }
-    roomId=code; myRole='guest'; myColor=2; lastMoveCount=0;
-    const st=room.state;
-    board=deserBoard(st.board); turn=st.turn; gameOver=false;
-    castleRights=st.castle||{1:{k:true,q:true},2:{k:true,q:true}};
-    enPassantSq=st.ep||null; captured=[];
-    document.getElementById('online-msg').textContent=T('joined');
-    setStatus(T('oppTurnW'));
-    draw(); updateResignBtn(); pollTid=setInterval(pollRoom,2000);
-  } catch(e) { document.getElementById('online-msg').textContent=T('joinFail')+e.message; }
+    const claimed=await sb(`/rest/v1/rooms?id=eq.${code}&game=eq.${GAME}&status=eq.waiting`,{method:'PATCH',body:JSON.stringify({player2_token:tok,status:'playing'})});
+    if (!claimed||!claimed.length) { setOnlineMsg([['roomStarted']],true); return; }
+    if (mode!=='online') return;
+    roomId=code; myRole='guest'; round=0; lastMoveCount=-1; waitingGuest=false; oppGone=false;
+    applyRemote(claimed[0].state);
+    refreshUI(); startPoll();
+  } catch(e) { setOnlineMsg([['joinFail',{}]],true); document.getElementById('online-msg').textContent+=e.message; }
+  finally { btn.disabled=false; }
 });
-
-async function pollRoom() {
-  if (!roomId) return;
-  try {
-    const rows=await sb(`/rest/v1/rooms?id=eq.${roomId}`);
-    if (!rows||!rows.length) return;
-    const room=rows[0],st=room.state;
-    if (myRole==='host'&&room.status==='playing'&&gameOver) {
-      gameOver=false; board=mkBoard(); turn=1;
-      castleRights={1:{k:true,q:true},2:{k:true,q:true}};
-      enPassantSq=null; captured=[]; lastMove=null;
-      document.getElementById('online-msg').textContent=T('connected');
-      setStatus(T('yourTurn'));
-      draw(); updateResignBtn(); return;
-    }
-    const rm=st.moves||0;
-    if (rm>lastMoveCount) {
-      lastMoveCount=rm; board=deserBoard(st.board); turn=st.turn;
-      castleRights=st.castle||castleRights; enPassantSq=st.ep||null;
-      lastMove=st.lastMove||null; gameOver=st.winner>0;
-      if (st.winner>0) {
-        const won=st.winner===myColor;
-        const cmsg=st.winner===3?T('draw'):won?T('win'):T('opWin');
-        setStatus(T('gameEnd',{msg:cmsg}));
-        clearInterval(pollTid); pollTid=null;
-      } else {
-        setStatus(turn===myColor?(myColor===1?T('yourTurnW'):T('yourTurnB')):(myColor===1?T('oppTurnB'):T('oppTurnW')));
-      }
-      draw(); updateResignBtn();
-    }
-  } catch(e) { console.error('poll',e); }
+document.getElementById('code-input').addEventListener('keydown',e=>{ if (e.key==='Enter') document.getElementById('btn-join').click(); });
+// Leaving the page ("← ARCADE" or closing the tab) while in a room: tell the opponent once by
+// setting rooms.status='closed' (a separate column, so it can never be dropped by the opponent's
+// move counter or overwritten by a state push); an unfinished game counts as resigning, as in
+// leaveOnline(). A host who leaves before anyone joins just deletes the room.
+let leaveSent=false;
+function notifyLeave() {
+  if (leaveSent||mode!=='online'||!roomId) return null;
+  leaveSent=true;
+  const id=roomId;
+  stopPoll();
+  if (myRole==='host'&&waitingGuest) { deleteRoom(id,true); return null; }
+  if (oppGone) return null;
+  // A finished round's final state rides along, so it cannot be lost behind the closed marker.
+  // The status=neq.closed filter matches nothing if the opponent already left too: then nobody
+  // would remain to clean up, so delete the room ourselves.
+  const body={status:'closed',updated_at:new Date().toISOString()};
+  if (remoteSt&&remoteSt.winner>0&&(remoteSt.round||1)===round) body.state=remoteSt;
+  const p=fetch(SUPABASE_URL+'/rest/v1/rooms?id=eq.'+id+'&status=neq.closed',{method:'PATCH',keepalive:true,
+    headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Content-Type':'application/json','Prefer':'return=representation'},
+    body:JSON.stringify(body)}).then(r=>r.ok?r.json():null).then(rows=>{ if (rows&&!rows.length) deleteRoom(id,true); }).catch(()=>{});
+  if (!gameOver) finishGame(3-myColor,'resign');
+  return p;
 }
-
-async function pushOnlineMove(fr,fc,tr,tc,special,promo,nb,ncr,nep,mc) {
-  const cl=3-turn; // the player who just moved
-  const moves=getAllLegal(nb,turn,ncr,nep);
-  let winner=0;
-  if (moves.length===0) winner=inCheck(nb,turn)?cl:3;
-  const st={board:serBoard(nb),turn,moves:mc,winner,castle:ncr,ep:nep,lastMove:{fr,fc,tr,tc}};
-  try { await sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'PATCH',body:JSON.stringify({state:st,updated_at:new Date().toISOString()})}); lastMoveCount=mc; } catch(e){console.error(e);}
-}
-
-async function pushGameOver(winner) {
-  const st={board:serBoard(board),turn,moves:lastMoveCount+1,winner,castle:castleRights,ep:enPassantSq,lastMove};
-  try { await sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'PATCH',body:JSON.stringify({state:st,updated_at:new Date().toISOString()})}); } catch(e){}
-}
+window.addEventListener('arcade:leave',e=>{
+  const p=notifyLeave(); if (!p) return;
+  e.preventDefault();   // give the write up to ~1.5s, then navigate
+  Promise.race([p,new Promise(r=>setTimeout(r,1500))]).then(()=>{ location.href=e.detail.href; });
+});
+window.addEventListener('pagehide',()=>{ notifyLeave(); });
 
 document.getElementById('btn-resign').addEventListener('click',doResign);
 
@@ -821,15 +1023,13 @@ async function sb(path,opts={}) {
   if (!r.ok&&r.status!==201) throw new Error(await r.text());
   const t=await r.text(); return t?JSON.parse(t):null;
 }
-initRatings({ game: GAME, sb, t: T, lang: () => lang });
-document.getElementById('help-toggle').addEventListener('click',()=>document.getElementById('help-panel').classList.toggle('open'));
 
 resize();
 window.addEventListener('resize',()=>{resize();draw();});
 applyLang();
 startGame();
-const hash=location.hash.slice(1);
-if(hash.length===6){document.getElementById('code-input').value=hash;document.getElementById('btn-online').click();}
+const hash=location.hash.slice(1).toUpperCase();
+if(/^[A-Z0-9]{6}$/.test(hash)){document.getElementById('code-input').value=hash;switchMode('online');}
 </script>
 <script>
 (function(){

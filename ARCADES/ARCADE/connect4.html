@@ -8,6 +8,7 @@
   <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
   <script src="../../netplay.js"></script>
+<script src="../../gamekit.js"></script>
   <style>
     *{margin:0;padding:0;box-sizing:border-box}
     body{background:#0f172a;overflow:hidden;font-family:'Hiragino Sans','Meiryo','Segoe UI',sans-serif}
@@ -22,7 +23,10 @@ let board,turn,gameOver,winner,winCells;
 let dropping=false,dropCol=-1,dropRow=-1,dropAnimY=0,dropTargetY=0,dropVy=0;
 let hoverCol=-1,pulse=0,lastTs=0;
 let scores={p1:0,p2:0},cpuPending=false;
-let lang=localStorage.getItem('lang')||'ja';
+let gameGen=0;      // bumped by initBoard so a stale CPU timer never plays into a new game
+let round=0;        // online: rematch counter (starting player alternates)
+let rdrop=null;     // online: visual-only drop animation of the opponent's last disc
+let lang=(window.GAMEKIT?GAMEKIT.lang():(localStorage.getItem('lang')==='en'?'en':'ja'));
 let difficulty=localStorage.getItem('connect4_diff')||'medium';
 if(difficulty==='normal')difficulty='medium'; // legacy value from old button bug
 function cpuDepth(){return difficulty==='easy'?2:difficulty==='medium'?4:6;}
@@ -62,7 +66,16 @@ const STR={
   p1Win:{ja:'プレイヤー1の勝ち！',en:'Player 1 Wins!'},
   p2Win:{ja:'プレイヤー2の勝ち！',en:'Player 2 Wins!'},
   draw:{ja:'引き分け',en:'Draw'},
+  oppWin:{ja:'相手の勝ち…',en:'Opponent Wins'},
   tap:{ja:'タップして再スタート',en:'Tap to restart'},
+  tapRematch:{ja:'タップで再戦',en:'Tap for a rematch'},
+  waitHost:{ja:'ホストの再戦開始を待っています…',en:'Waiting for the host to start a rematch…'},
+  newGame:{ja:'↻ 新しいゲーム',en:'↻ New game'},
+  rematch:{ja:'↻ 再戦',en:'↻ Rematch'},
+  oppLeft:{ja:'相手が退出しました',en:'Your opponent left'},
+  host:{ja:'🌐 ホスト',en:'🌐 Host'},guest:{ja:'🌐 ゲスト',en:'🌐 Guest'},
+  handoffHint:{ja:'タップして続ける',en:'Tap to continue'},
+  rematchStart:{ja:'再戦開始！',en:'Rematch!'},
   modeVs:{ja:'2人対戦',en:'2P Mode'},
   modeCpu:{ja:'CPU対戦',en:'vs CPU'},
   local2p:{ja:'ローカル2P',en:'Local 2P'},
@@ -78,19 +91,25 @@ const canvas=document.getElementById('c');
 const ctx=canvas.getContext('2d');
 let CW,CH,CELL,BX,BY;
 
+// Vertical budget (in CELLs): title+score 1.9, board 6, status 0.7, hint 0.55, gap 0.45, + the DOM
+// control row (~34px). Top 50px is kept for the mode buttons, bottom 60px for the SND/GAMEKIT bars.
+const CTRL_H=34;
 function resize(){
   CW=canvas.width=window.innerWidth;
   CH=canvas.height=window.innerHeight;
-  CELL=Math.min(Math.floor(CW*0.9/COLS),Math.floor(CH*0.62/ROWS),110);
+  CELL=Math.max(16,Math.min(Math.floor(CW*0.92/COLS),Math.floor((CH-110-CTRL_H)/9.6),110));
   BX=Math.floor((CW-COLS*CELL)/2);
-  BY=Math.floor((CH-ROWS*CELL)/2)+Math.floor(CELL*0.7);
+  const y0=50+Math.max(0,Math.floor((CH-110-CTRL_H-CELL*9.6)/2));
+  BY=y0+Math.floor(CELL*1.9);
+  const cr=document.getElementById('c4-ctrl');
+  if(cr)cr.style.top=Math.round(BY+ROWS*CELL+CELL*1.75)+'px';
 }
 
 function initBoard(){
   board=Array.from({length:ROWS},()=>new Array(COLS).fill(0));
-  turn=P1;gameOver=false;winner=0;winCells=null;
+  turn=P1;gameOver=false;winner=0;winCells=null;rdrop=null;gameGen++;
   dropping=false;dropVy=0;cpuPending=false;pulse=0;resultReported=false;
-  if(gameMode==='solo')afterTurnChange();
+  if(gameMode==='solo'||gameMode==='local2p')afterTurnChange();
 }
 
 function getDropRow(col){
@@ -198,8 +217,10 @@ function afterTurnChange(){
   if(gameMode==='solo'){
     if(turn===P2&&!cpuPending){
       cpuPending=true;
+      const gen=gameGen;
       setTimeout(()=>{
-        if(!gameOver){
+        if(gen!==gameGen||gameMode!=='solo')return; // game was restarted / mode changed meanwhile
+        if(!gameOver&&turn===P2){
           const[col]=minimax(board,cpuDepth(),-Infinity,Infinity,true);
           cpuPending=false;
           if(col!=null)placePiece(col,true);
@@ -207,13 +228,35 @@ function afterTurnChange(){
       },220);
     }
   } else if(gameMode==='local2p'){
-    if(!isMyTurn()){
-      const name=turn===P1?t('p1'):t('p2');
-      NETPLAY.showHandoff(name,lang,()=>{myIdx=turn===P1?0:1;});
-    }
+    if(!isMyTurn())showLocalHandoff();
   } else if(gameMode==='online'){
-    if(sbar)sbar.set(isMyTurn()?t('yourTurn'):t('oppTurn'));
+    updateSbar();
   }
+}
+
+// Local 2P pass-and-play hand-off screen (kept re-localizable)
+let handoffOv=null;
+function showLocalHandoff(){
+  if(handoffOv&&handoffOv.parentNode)handoffOv.parentNode.removeChild(handoffOv);
+  const name=turn===P1?t('p1'):t('p2');
+  const before=new Set(document.querySelectorAll('.np-ov'));
+  NETPLAY.showHandoff(name,lang,()=>{handoffOv=null;myIdx=turn===P1?0:1;});
+  handoffOv=[...document.querySelectorAll('.np-ov')].find(o=>!before.has(o))||null;
+  const h=handoffOv&&handoffOv.querySelector('.np-handoff-hint');
+  if(h)h.textContent=t('handoffHint'); // the lib default talks about "your hand" (card games)
+}
+function closeHandoff(){
+  if(handoffOv&&handoffOv.parentNode)handoffOv.parentNode.removeChild(handoffOv);
+  handoffOv=null;
+}
+
+function updateSbar(){
+  if(!sbar)return;
+  const role=onlineRole==='host'?t('host'):t('guest');
+  let st;
+  if(gameOver)st=onlineRole==='host'?t('tapRematch'):t('waitHost');
+  else st=isMyTurn()?t('yourTurn'):t('oppTurn');
+  sbar.set(role+' · '+st);
 }
 
 function placePiece(col,isCpu){
@@ -261,18 +304,38 @@ function onLand(col,row,p){
 }
 
 // ── Online helpers ────────────────────────────────────────────────
-function getState(){
-  return{board:board.map(r=>[...r]),turn,gameOver,winner,seq:++onlineSeq};
+function getState(extra){
+  return Object.assign({board:board.map(r=>[...r]),turn,gameOver,winner,
+    scores:{p1:scores.p1,p2:scores.p2},round,seq:++onlineSeq},extra||{});
 }
 
 async function pushOnline(){
-  try{await NETPLAY.pushState(roomId,getState());}catch(e){console.error(e);}
+  const rid=roomId,st=getState();
   afterTurnChange();
+  for(let i=0;i<3;i++){
+    try{await NETPLAY.pushState(rid,st);break;}
+    catch(e){console.warn('connect4 push retry',e);await new Promise(r=>setTimeout(r,800));}
+  }
 }
 
 function applyState(st){
+  const old=board;
   board=st.board.map(r=>[...r]);
-  turn=st.turn;gameOver=st.gameOver;winner=st.winner;
+  // Animate the opponent's newly added disc (exactly one new cell vs our board).
+  rdrop=null;
+  if(old&&old.length===ROWS){
+    let added=null,n=0;
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+      if(board[r][c]!==old[r][c]){n++;if(!old[r][c])added=[r,c];}
+    }
+    if(n===1&&added){
+      const[r,c]=added;
+      rdrop={col:c,row:r,p:board[r][c],y:BY-CELL*0.3,vy:0};
+    }
+  }
+  turn=st.turn;gameOver=!!st.gameOver;winner=st.winner||0;
+  if(st.scores)scores={p1:st.scores.p1|0,p2:st.scores.p2|0};
+  round=st.round|0;
   winCells=null;
   if(gameOver){
     for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
@@ -288,9 +351,45 @@ function applyState(st){
 }
 
 function onPoll(room){
+  if(gameMode!=='online'||room.id!==roomId)return;
+  // The leave marker is checked before the seq/dup check: a leaver that had not yet seen our
+  // last move writes the same seq we already hold, and that write must not be dropped.
+  if(room.state&&room.state.left!=null&&room.state.left!==myIdx){opponentLeft();return;}
   if(!room.state||room.state.seq<=onlineSeq)return;
+  const wasOver=gameOver;
   applyState(room.state);
+  if(wasOver&&!gameOver){SND.startBGM?.('game');if(window.GAMEKIT)GAMEKIT.toast(t('rematchStart'));}
   afterTurnChange();
+}
+
+// Host-driven rematch: host resets and pushes; the guest follows via polling.
+function startRematch(){
+  if(gameMode!=='online'||onlineRole!=='host'||!gameOver)return;
+  round++;
+  initBoard();
+  turn=round%2===0?P1:P2; // alternate who starts
+  SND.startBGM?.('game');
+  pushOnline();
+}
+
+function opponentLeft(){
+  const id=roomId;
+  if(gameMode!=='online')return;
+  if(window.GAMEKIT)GAMEKIT.toast(t('oppLeft'),5000);
+  leaveOnline(false);
+  if(id&&NETPLAY.deleteRoom)NETPLAY.deleteRoom(id);
+}
+
+// Mode / new-game action used by canvas taps, keys and the ↻ button.
+function restartAction(){
+  if(gameMode==='online'){
+    if(!gameOver)return;
+    if(onlineRole==='host')startRematch();
+    else if(window.GAMEKIT)GAMEKIT.toast(t('waitHost'));
+    return;
+  }
+  closeHandoff();
+  initBoard();SND.startBGM?.('game');
 }
 
 // ── Drawing ──────────────────────────────────────────────────────
@@ -345,15 +444,15 @@ function drawPieces(){
     for(let c=0;c<COLS;c++){
       if(!board[r][c])continue;
       if(dropping&&r===dropRow&&c===dropCol)continue;
+      if(rdrop&&r===rdrop.row&&c===rdrop.col)continue;
       drawDisc(BX+c*CELL+CELL/2,BY+r*CELL+CELL/2,CELL*0.42,board[r][c]);
     }
   }
 }
 
 function drawHover(){
-  if(hoverCol<0||gameOver||dropping||cpuPending)return;
-  if(!isMyTurn()&&gameMode!=='local2p')return;
-  if(gameMode==='local2p'&&!isMyTurn())return;
+  if(hoverCol<0||hoverCol>=COLS||gameOver||dropping||cpuPending)return;
+  if(!isMyTurn())return;
   ctx.fillStyle='rgba(255,255,255,0.05)';
   ctx.fillRect(BX+hoverCol*CELL,BY,CELL,ROWS*CELL);
   const cx=BX+hoverCol*CELL+CELL/2,cy=BY-CELL*0.52;
@@ -406,26 +505,28 @@ function drawUI(){
   ctx.fillText(`${scores.p2}  ${p2Name()}`,cx+CELL*0.25,BY-CELL*0.95);
   ctx.textAlign='center';
 
-  const sy=BY+ROWS*CELL+CELL*0.85;
+  const sy=BY+ROWS*CELL+CELL*0.75;
   ctx.font=`bold ${Math.round(CELL*0.42)}px 'Hiragino Sans','Meiryo','Segoe UI',sans-serif`;
   if(gameOver){
     let msg,col;
     if(winner===P1){
-      msg=gameMode==='online'?(myIdx===0?t('youWin'):t('cpuWin')):
+      msg=gameMode==='online'?(myIdx===0?t('youWin'):t('oppWin')):
           gameMode==='local2p'?t('p1Win'):t('youWin');
       col='#fde047';
     }else if(winner===P2){
-      msg=gameMode==='online'?(myIdx===1?t('youWin'):t('cpuWin')):
+      msg=gameMode==='online'?(myIdx===1?t('youWin'):t('oppWin')):
           gameMode==='local2p'?t('p2Win'):t('cpuWin');
       col='#ef4444';
     }else{msg=t('draw');col='#94a3b8';}
     ctx.fillStyle=col;ctx.fillText(msg,cx,sy);
-    ctx.font=`${Math.round(CELL*0.28)}px 'Hiragino Sans','Meiryo','Segoe UI',sans-serif`;
-    ctx.fillStyle='#475569';ctx.fillText(t('tap'),cx,sy+CELL*0.55);
+    ctx.font=`${Math.max(11,Math.round(CELL*0.28))}px 'Hiragino Sans','Meiryo','Segoe UI',sans-serif`;
+    const hint=gameMode!=='online'?t('tap'):onlineRole==='host'?t('tapRematch'):t('waitHost');
+    ctx.fillStyle='#64748b';ctx.fillText(hint,cx,sy+CELL*0.55);
   }else{
     let msg,col;
+    const myCol=(gameMode==='online'?(myIdx===0?P1:P2):turn)===P1?'#fde047':'#ef4444';
     if(cpuPending){msg=t('cpuTurn');col='#ef4444';}
-    else if(gameMode==='online'&&!isMyTurn()){msg=t('oppTurn');col='#ef4444';}
+    else if(gameMode==='online'){msg=isMyTurn()?t('yourTurn'):t('oppTurn');col=isMyTurn()?myCol:'#94a3b8';}
     else if(turn===P1){
       msg=gameMode==='solo'?t('yourTurn'):t('p1Turn');col='#fde047';
     }else{
@@ -450,13 +551,19 @@ function gameLoop(ts){
       onLand(dropCol,dropRow,turn);
     }
   }
+  if(rdrop){
+    rdrop.vy+=2400*dt;rdrop.y+=rdrop.vy*dt;
+    if(rdrop.y>=BY+rdrop.row*CELL+CELL/2){rdrop=null;SND.sfx.land?.();}
+  }
   pulse+=0.1;
+  syncCtrl();
 
   drawBg();
   drawHover();
   drawBoard();
   drawPieces();
   if(dropping)drawDisc(BX+dropCol*CELL+CELL/2,dropAnimY,CELL*0.42,turn);
+  if(rdrop)drawDisc(BX+rdrop.col*CELL+CELL/2,rdrop.y,CELL*0.42,rdrop.p);
   drawWinHighlight();
   drawUI();
   requestAnimationFrame(gameLoop);
@@ -464,115 +571,223 @@ function gameLoop(ts){
 
 // ── Events ───────────────────────────────────────────────────────
 function colFromX(x){
-  if(x<BX||x>BX+COLS*CELL)return -1;
+  if(x<BX||x>=BX+COLS*CELL)return -1;
   return Math.floor((x-BX)/CELL);
 }
 
+function tapAt(x){
+  if(gameOver){restartAction();return;}
+  const c=colFromX(x);
+  if(c>=0)placePiece(c);
+}
 canvas.addEventListener('mousemove',e=>{hoverCol=colFromX(e.clientX);});
 canvas.addEventListener('mouseleave',()=>{hoverCol=-1;});
-canvas.addEventListener('click',e=>{
-  if(gameOver){
-    if(gameMode==='online')return;
-    initBoard();SND.startBGM?.('game');return;
-  }
-  placePiece(colFromX(e.clientX));
-});
+canvas.addEventListener('click',e=>tapAt(e.clientX));
 canvas.addEventListener('touchstart',e=>{
   e.preventDefault();
   const t0=e.touches[0];
-  if(gameOver){
-    if(gameMode==='online')return;
-    initBoard();SND.startBGM?.('game');return;
-  }
-  placePiece(colFromX(t0.clientX));
+  hoverCol=colFromX(t0.clientX);
+  tapAt(t0.clientX);
 },{passive:false});
 window.addEventListener('resize',resize);
 
+// Keyboard: 1-7 drop in that column, ←/→ choose, Enter/Space/↓ drop, R / Enter after game = new game.
+window.addEventListener('keydown',e=>{
+  const tg=e.target;
+  if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'||tg.isContentEditable))return;
+  if(document.querySelector('.np-ov'))return; // lobby / hand-off screen open
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key;
+  if(gameOver){
+    if(k==='Enter'||k===' '||k==='r'||k==='R'){e.preventDefault();restartAction();}
+    return;
+  }
+  if(k>='1'&&k<='7'){hoverCol=+k-1;placePiece(+k-1);return;}
+  if(k==='ArrowLeft'){e.preventDefault();hoverCol=hoverCol<=0?COLS-1:hoverCol-1;}
+  else if(k==='ArrowRight'){e.preventDefault();hoverCol=hoverCol<0||hoverCol>=COLS-1?0:hoverCol+1;}
+  else if(k==='Enter'||k===' '||k==='ArrowDown'){e.preventDefault();if(hoverCol<0)hoverCol=3;else placePiece(hoverCol);}
+});
+
 // ── Buttons ──────────────────────────────────────────────────────
-function addBtn(label,style,cb){
+const BTN_CSS='font-size:13px;font-weight:bold;border:none;border-radius:8px;cursor:pointer;color:#fff;padding:7px 12px;white-space:nowrap;';
+function mkBtn(label,bg,cb){
   const b=document.createElement('button');
   b.textContent=label;
-  b.style.cssText=`position:fixed;font-size:14px;font-weight:bold;border:none;border-radius:8px;cursor:pointer;color:#fff;padding:7px 15px;${style}`;
-  b.addEventListener('click',cb);
-  document.body.appendChild(b);
+  b.style.cssText=BTN_CSS+'background:'+bg+';';
+  b.addEventListener('click',e=>{e.currentTarget.blur();cb(e);});
   return b;
 }
 
-addBtn(t('back'),'background:#374151;top:10px;left:10px;',()=>{
-  NETPLAY.stopPoll();
-  if(sbar){sbar.remove();sbar=null;}
-  location.href='arcade.html';
-});
+// Top-left: mode selector  [CPU対戦][ローカル2P][オンライン]  — online: [退出]
+const modeBar=document.createElement('div');
+modeBar.id='c4-modes';
+modeBar.style.cssText='position:fixed;top:10px;left:10px;display:flex;gap:6px;z-index:20;max-width:calc(100vw - 120px);flex-wrap:wrap;';
+document.body.appendChild(modeBar);
 
-let local2pBtn,onlineBtn,leaveBtn;
-
-function leaveOnline(){
-  NETPLAY.stopPoll();
-  if(sbar){sbar.remove();sbar=null;}
-  gameMode='solo';myIdx=0;onlineRole=null;roomId=null;onlineSeq=-1;
-  if(leaveBtn){leaveBtn.style.display='none';}
-  local2pBtn.style.display='';
-  onlineBtn.style.display='';
+function setMode(m){
+  closeHandoff();
+  if(gameMode!==m){scores={p1:0,p2:0};}
+  gameMode=m;myIdx=0;
   initBoard();SND.startBGM?.('game');
+  relabel();
+}
+const soloBtn=mkBtn(t('modeCpu'),'#374151',()=>setMode('solo'));soloBtn.id='mode-solo';
+const local2pBtn=mkBtn(t('local2p'),'#374151',()=>setMode('local2p'));local2pBtn.id='mode-local2p';
+const onlineBtn=mkBtn(t('online'),'#0ea5e9',()=>openLobby());onlineBtn.id='mode-online';
+const leaveBtn=mkBtn(t('leave'),'#dc2626',()=>leaveOnline(true));leaveBtn.id='leave-btn';
+leaveBtn.style.display='none';
+[soloBtn,local2pBtn,onlineBtn,leaveBtn].forEach(b=>modeBar.appendChild(b));
+
+// Tell the opponent we left (once per online session): write a "left" marker, then delete the
+// room so that even if the opponent's next move overwrites the marker, their poll's onGone fires.
+// keepalive=true (pagehide): plain keepalive fetches that survive the page unloading.
+let leftSent=false;
+function sendLeft(keepalive){
+  if(leftSent||gameMode!=='online'||!roomId)return Promise.resolve();
+  leftSent=true;
+  const rid=roomId,st=getState({left:myIdx,gameOver:true});
+  if(keepalive){
+    const H={'apikey':ARCADE_SB.key,'Authorization':'Bearer '+ARCADE_SB.key,'Content-Type':'application/json','Prefer':'return=minimal'};
+    const base=ARCADE_SB.url+'/rest/v1/';
+    try{fetch(base+'rooms?id=eq.'+rid,{method:'PATCH',keepalive:true,headers:H,
+      body:JSON.stringify({state:st,updated_at:new Date().toISOString()})}).catch(()=>{});}catch(e){}
+    try{fetch(base+'rooms?id=eq.'+rid,{method:'DELETE',keepalive:true,headers:H}).catch(()=>{});}catch(e){}
+    try{fetch(base+'room_messages?room=eq.'+rid,{method:'DELETE',keepalive:true,headers:H}).catch(()=>{});}catch(e){}
+    return Promise.resolve();
+  }
+  return NETPLAY.pushState(rid,st).catch(()=>{}).then(()=>NETPLAY.deleteRoom(rid)).catch(()=>{});
+}
+// "← ARCADE" (nav.js): notify while the page is still alive (up to ~1.5s), then navigate.
+window.addEventListener('arcade:leave',e=>{
+  if(leftSent||gameMode!=='online'||!roomId)return;
+  e.preventDefault();
+  const href=e.detail&&e.detail.href;
+  NETPLAY.stopPoll();
+  let gone=false;const go=()=>{if(gone)return;gone=true;if(href)location.href=href;};
+  sendLeft(false).then(go);
+  setTimeout(go,1500);
+});
+// Tab closed / any other navigation: fallback.
+window.addEventListener('pagehide',()=>{sendLeft(true);});
+// Restored from the back/forward cache after we already left: the room is gone.
+window.addEventListener('pageshow',e=>{if(e.persisted&&leftSent&&gameMode==='online')leaveOnline(false);});
+
+function leaveOnline(notify){
+  if(notify&&roomId&&gameMode==='online')sendLeft(false);
+  NETPLAY.stopPoll();
+  if(sbar){sbar.remove();sbar=null;}
+  onlineRole=null;roomId=null;onlineSeq=-1;round=0;
+  setMode('solo');
 }
 
-local2pBtn=addBtn(t('local2p'),'background:#7c3aed;top:10px;left:10px;',()=>{
-  if(gameMode==='local2p'){gameMode='solo';local2pBtn.textContent=t('local2p');initBoard();return;}
-  gameMode='local2p';myIdx=0;
-  local2pBtn.textContent=t('modeCpu');
-  initBoard();SND.startBGM?.('game');
-});
+function enterOnline(role,id,state){
+  closeHandoff();
+  roomId=id;gameMode='online';onlineRole=role;myIdx=role==='host'?0:1;onlineSeq=-1;round=0;leftSent=false;
+  scores={p1:0,p2:0};
+  board=null; // no animation for the initial state
+  if(sbar)sbar.remove();
+  sbar=NETPLAY.statusBar(lang);
+  initBoard();
+  applyState(state||{board:Array.from({length:ROWS},()=>new Array(COLS).fill(0)),turn:P1,gameOver:false,winner:0,seq:0});
+  NETPLAY.startPoll(roomId,1200,onPoll,{onGone:opponentLeft});
+  SND.startBGM?.('game');
+  relabel();
+  afterTurnChange();
+}
 
-onlineBtn=addBtn(t('online'),'background:#0ea5e9;top:10px;left:120px;',()=>{
+function openLobby(){
+  if(document.getElementById('np-lobby'))return;
   NETPLAY.showLobby({
     game:'connect4',lang,
-    initState:()=>({board:Array.from({length:ROWS},()=>new Array(COLS).fill(0)),turn:P1,gameOver:false,winner:0,seq:0}),
-    onHost:(id,room)=>{
-      roomId=id;gameMode='online';myIdx=0;onlineRole='host';onlineSeq=0;
-      local2pBtn.style.display='none';onlineBtn.style.display='none';
-      if(!leaveBtn)leaveBtn=addBtn(t('leave'),'background:#dc2626;top:10px;left:10px;',leaveOnline);
-      else leaveBtn.style.display='';
-      sbar=NETPLAY.statusBar(lang);sbar.online('host');
-      applyState(room.state||{board:Array.from({length:ROWS},()=>new Array(COLS).fill(0)),turn:P1,gameOver:false,winner:0,seq:0});
-      NETPLAY.startPoll(roomId,1500,onPoll);
-      SND.startBGM?.('game');
-    },
-    onJoin:(room,tok)=>{
-      roomId=room.id;gameMode='online';myIdx=1;onlineRole='guest';
-      local2pBtn.style.display='none';onlineBtn.style.display='none';
-      if(!leaveBtn)leaveBtn=addBtn(t('leave'),'background:#dc2626;top:10px;left:10px;',leaveOnline);
-      else leaveBtn.style.display='';
-      sbar=NETPLAY.statusBar(lang);sbar.online('guest');
-      if(room.state){applyState(room.state);onlineSeq=room.state.seq||0;}
-      NETPLAY.startPoll(roomId,1500,onPoll);
-      SND.startBGM?.('game');
-    },
+    initState:()=>({board:Array.from({length:ROWS},()=>new Array(COLS).fill(0)),turn:P1,gameOver:false,winner:0,
+      scores:{p1:0,p2:0},round:0,seq:0}),
+    onHost:(id,room)=>enterOnline('host',id,room.state),
+    onJoin:(room)=>enterOnline('guest',room.id,room.state),
     onCancel:()=>{}
   });
-});
+}
 
-// Difficulty buttons (only visible in solo mode)
+// Under the board: [弱][普通][強]  [↻ 新しいゲーム]   (online host: [↻ 再戦] when the game is over)
+const ctrlRow=document.createElement('div');
+ctrlRow.id='c4-ctrl';
+ctrlRow.style.cssText='position:fixed;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:10;align-items:center;max-width:calc(100vw - 20px);';
 const diffWrap=document.createElement('div');
-diffWrap.style.cssText='position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:10;';
+diffWrap.style.cssText='display:flex;gap:4px;align-items:center;';
 const DIFFS=[['easy','easy'],['medium','normal'],['hard','hard']]; // [value, label key]
 DIFFS.forEach(([d,lab])=>{
   const b=document.createElement('button');
   b.id='diff-'+d;
-  b.style.cssText=`font-size:12px;font-weight:bold;border:none;border-radius:6px;padding:5px 12px;cursor:pointer;color:#fff;background:${d===difficulty?'#3b82f6':'#374151'};`;
+  b.style.cssText=`font-size:12px;font-weight:bold;border:none;border-radius:6px;padding:7px 11px;cursor:pointer;color:#fff;background:${d===difficulty?'#3b82f6':'#374151'};`;
   b.textContent=t(lab);
   b.onclick=()=>{
+    b.blur();
     difficulty=d;localStorage.setItem('connect4_diff',d);
     diffWrap.querySelectorAll('button').forEach((x,i)=>{
       x.style.background=DIFFS[i][0]===difficulty?'#3b82f6':'#374151';
     });
-    if(gameMode==='solo')initBoard();
+    if(gameMode==='solo'){initBoard();SND.startBGM?.('game');}
   };
   diffWrap.appendChild(b);
 });
-document.body.appendChild(diffWrap);
+const newBtn=mkBtn(t('newGame'),'#059669',()=>restartAction());newBtn.id='new-btn';
+ctrlRow.appendChild(diffWrap);ctrlRow.appendChild(newBtn);
+document.body.appendChild(ctrlRow);
+
+let ctrlSig='';
+function syncCtrl(){
+  const sig=gameMode+'|'+onlineRole+'|'+gameOver+'|'+lang;
+  if(sig===ctrlSig)return;
+  ctrlSig=sig;
+  const online=gameMode==='online';
+  diffWrap.style.display=gameMode==='solo'?'flex':'none';
+  if(online){
+    newBtn.textContent=t('rematch');
+    newBtn.style.display=(onlineRole==='host'&&gameOver)?'':'none';
+  }else{
+    newBtn.textContent=t('newGame');
+    newBtn.style.display='';
+  }
+  [soloBtn,local2pBtn,onlineBtn].forEach(b=>b.style.display=online?'none':'');
+  leaveBtn.style.display=online?'':'none';
+  soloBtn.style.background=gameMode==='solo'?'#3b82f6':'#374151';
+  local2pBtn.style.background=gameMode==='local2p'?'#7c3aed':'#374151';
+  updateSbar();
+}
+
+function relabel(){
+  document.title=t('title');
+  document.documentElement.lang=lang;
+  soloBtn.textContent=t('modeCpu');
+  local2pBtn.textContent=t('local2p');
+  onlineBtn.textContent=t('online');
+  leaveBtn.textContent=t('leave');
+  DIFFS.forEach(([d,lab])=>{const b=document.getElementById('diff-'+d);if(b)b.textContent=t(lab);});
+  ctrlSig='';syncCtrl();
+  if(handoffOv&&handoffOv.parentNode)showLocalHandoff();
+}
+
+// ── GAMEKIT: language toggle, rules, rating ─────────────────────
+if(window.GAMEKIT){
+  GAMEKIT.langButton(l=>{lang=l;relabel();});
+  GAMEKIT.help({
+    ja:'<h3>遊び方</h3><p>7列×6段の盤に交互にコマを落とし、<b>縦・横・斜めのいずれかに4つ</b>自分の色を並べた方の勝ち。盤が埋まれば引き分けです。</p>'+
+      '<ul><li>列をクリック／タップするとコマが一番下まで落ちます</li><li>キーボード：<code>1</code>〜<code>7</code>で列を指定、<code>←</code><code>→</code>で選んで<code>Enter</code></li>'+
+      '<li>黄色＝プレイヤー1（先手）、赤＝プレイヤー2</li></ul>'+
+      '<h3>モード</h3><ul><li><b>CPU対戦</b>：あなたが黄色（先手）。難易度は弱／普通／強</li><li><b>ローカル2P</b>：1台の端末で交代しながら対戦</li>'+
+      '<li><b>オンライン</b>：ルームを作ってコードを相手に伝えるか、コードを入力して参加。終局後はホストが「再戦」を押すと次の対局（先手は交互）</li></ul>'+
+      '<p>終局後は盤をタップするか「↻ 新しいゲーム」で再スタート。</p>',
+    en:'<h3>How to play</h3><p>Take turns dropping discs into the 7×6 grid. The first to line up <b>four of their colour horizontally, vertically or diagonally</b> wins. A full board is a draw.</p>'+
+      '<ul><li>Click / tap a column to drop a disc to the lowest free cell</li><li>Keyboard: <code>1</code>–<code>7</code> picks a column, or <code>←</code><code>→</code> then <code>Enter</code></li>'+
+      '<li>Yellow = Player 1 (moves first), red = Player 2</li></ul>'+
+      '<h3>Modes</h3><ul><li><b>vs CPU</b>: you are yellow and move first. Difficulty Easy / Normal / Hard</li><li><b>Local 2P</b>: pass one device back and forth</li>'+
+      '<li><b>Online</b>: create a room and share the code, or enter a code to join. After a game the host presses “Rematch” (the first player alternates)</li></ul>'+
+      '<p>When a game ends, tap the board or press “↻ New game” to play again.</p>'
+  });
+  GAMEKIT.rating('connect4');
+}
 
 // ── Init ─────────────────────────────────────────────────────────
-resize();initBoard();
+resize();initBoard();relabel();
 
 if(typeof SND!=='undefined'){
   SND.createBtn(document.body);

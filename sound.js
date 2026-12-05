@@ -8,6 +8,9 @@
   let _bgmMuted = (localStorage.getItem('snd_bgm_muted') ?? (_legacy ? '1' : '0')) === '1';
   let _sfxMuted = (localStorage.getItem('snd_sfx_muted') ?? (_legacy ? '1' : '0')) === '1';
   let _bgmRunning = false, _bgmTimer = null, _bgmTheme = 'title';
+  // Notes already handed to Web Audio for the current BGM pass, so a pause
+  // (hidden tab) or a restart can silence them instead of letting them overlap.
+  let _bgmVoices = [];
 
   const N = {
     C3:130.8,D3:146.8,E3:164.8,F3:174.6,G3:196,A3:220,B3:246.9,
@@ -48,6 +51,24 @@
     g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
+    if (bus && bus === _bgmGain) {
+      const v = { osc, g };
+      _bgmVoices.push(v);
+      osc.onended = () => { const i = _bgmVoices.indexOf(v); if (i >= 0) _bgmVoices.splice(i, 1); };
+    }
+  }
+  // Quickly fade out and cancel every scheduled/playing BGM note.
+  function _silenceBgm() {
+    if (!_ctx) { _bgmVoices = []; return; }
+    const now = _ctx.currentTime;
+    for (const v of _bgmVoices) {
+      try {
+        v.g.gain.cancelScheduledValues(now);
+        v.g.gain.setValueAtTime(0.0001, now);
+        v.osc.stop(now + 0.03);
+      } catch (e) {}
+    }
+    _bgmVoices = [];
   }
   function _b(f,t,d,type='square',v=0.18,a=0.005,r=0.04,bus){_osc(f,t,d,type,v,a,r,bus);}
 
@@ -402,7 +423,18 @@
   }
 
   function _scheduleLoop() {
+    _bgmTimer = null;
     if (!_bgmRunning || !_ctx) return;
+    // Paused while the tab is hidden; the visibilitychange handler resumes.
+    if (document.hidden) return;
+    // AudioContext not running yet (autoplay policy before the first user
+    // gesture): its clock is frozen, so scheduling now would stack every pass
+    // on the same instant. Check again shortly instead.
+    if (_ctx.state !== 'running') {
+      if (_ctx.state === 'suspended') { try { _ctx.resume(); } catch (e) {} }
+      if (_ctx.state !== 'closed') _bgmTimer = setTimeout(_scheduleLoop, 300);
+      return;
+    }
     const seq = THEMES[_bgmTheme] || THEMES.title;
     const now = _ctx.currentTime;
     const melDur  = _scheduleSeq(seq, 'mel',  now, 0.13, 'square');
@@ -417,10 +449,14 @@
   function startBGM(theme) {
     // Remember the requested theme even while muted, so unmuting later
     // resumes the page's own theme instead of the stale default.
+    const prevTheme = _bgmTheme;
     _bgmTheme = theme || _bgmTheme;
     if (_bgmMuted) return;
+    // Same theme already playing: keep going instead of stacking a second pass.
+    if (_bgmRunning && _bgmTheme === prevTheme && (_bgmTimer || _bgmVoices.length)) return;
     _bgmRunning = true;
     if (_bgmTimer) { clearTimeout(_bgmTimer); _bgmTimer = null; }
+    _silenceBgm();
     _ac();
     _scheduleLoop();
   }
@@ -429,6 +465,19 @@
     _bgmRunning = false;
     if (_bgmTimer) { clearTimeout(_bgmTimer); _bgmTimer = null; }
   }
+
+  // Pause BGM scheduling while the tab is hidden, resume (once) when visible.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (_bgmTimer) { clearTimeout(_bgmTimer); _bgmTimer = null; }
+      _silenceBgm();
+    } else if (_bgmRunning && !_bgmMuted && !_bgmTimer && _ctx) {
+      _scheduleLoop();
+    }
+  });
+  // Unlock audio on the first user gesture (autoplay policy).
+  const _unlock = () => { if (_ctx && _ctx.state === 'suspended') { try { _ctx.resume(); } catch (e) {} } };
+  ['pointerdown', 'keydown', 'touchend'].forEach(ev => document.addEventListener(ev, _unlock, true));
 
   function setBgmMuted(v) {
     _bgmMuted = v;

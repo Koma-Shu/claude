@@ -29,21 +29,28 @@ let sessionId=null,seconds=0,creating=false,lastSynced=0;
 
 setInterval(()=>{if(!document.hidden)seconds++;},1000);
 
+// Up to 3 attempts (backoff 2s, 4s) when the POST fails (network error or non-2xx).
+const CREATE_TRIES=3;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function createRow(){
   if(sessionId||creating)return;
   creating=true;
-  try{
-    const r=await fetch(SB_URL+'/rest/v1/play_sessions',{
-      method:'POST',
-      headers:hdrs({'Prefer':'return=representation'}),
-      body:JSON.stringify({game,user_id:user?user.id:null,
-        username:user?user.username:null,seconds})});
-    if(r.ok){
-      const rows=await r.json();
-      if(rows&&rows[0])sessionId=rows[0].id;
-      lastSynced=seconds;
-    }
-  }catch(_){}
+  for(let i=0;i<CREATE_TRIES&&!sessionId;i++){
+    if(i)await wait(2000*Math.pow(2,i-1));
+    try{
+      const r=await fetch(SB_URL+'/rest/v1/play_sessions',{
+        method:'POST',
+        headers:hdrs({'Prefer':'return=representation'}),
+        body:JSON.stringify({game,user_id:user?user.id:null,
+          username:user?user.username:null,seconds})});
+      if(r.ok){
+        let rows=null;try{rows=await r.json();}catch(_){}
+        if(rows&&rows[0])sessionId=rows[0].id;
+        lastSynced=seconds;
+        break;
+      }
+    }catch(_){}
+  }
   creating=false;
 }
 

@@ -8,11 +8,12 @@
 <script src="../../netplay.js"></script>
 <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
+<script src="../../gamekit.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:radial-gradient(circle at 50% 20%,#123a4a,#06141c);min-height:100vh;
   font-family:'Hiragino Sans','Meiryo','Segoe UI',sans-serif;color:#e6f4f1;
-  display:flex;flex-direction:column;align-items:center;padding:52px 8px 64px;}
+  display:flex;flex-direction:column;align-items:center;padding:52px 8px 120px;}
 h1{font-size:1.35rem;letter-spacing:5px;color:#5eead4;margin-bottom:2px;text-shadow:0 0 16px rgba(94,234,212,.45);}
 .round{font-size:.72rem;color:#7aa5a0;letter-spacing:2px;margin-bottom:6px;}
 .status{font-size:.9rem;min-height:22px;margin-bottom:10px;font-weight:bold;}
@@ -63,8 +64,8 @@ table.sheet{border-collapse:collapse;font-size:.78rem;background:rgba(0,0,0,.28)
 #onlinebtn{left:120px;background:#0ea5e9;}
 #leavebtn{left:10px;background:#dc2626;display:none;}
 
-.diffrow{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:10;}
-.diffrow button{font-size:12px;font-weight:bold;border:none;border-radius:6px;padding:5px 12px;cursor:pointer;color:#fff;}
+.diffrow{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 0 14px;}
+.diffrow button{white-space:nowrap;font-size:12px;font-weight:bold;border:none;border-radius:6px;padding:5px 12px;cursor:pointer;color:#fff;}
 
 .overlay{position:fixed;inset:0;background:rgba(2,10,14,.88);display:none;flex-direction:column;
   align-items:center;justify-content:center;z-index:100;gap:12px;cursor:pointer;}
@@ -73,23 +74,17 @@ table.sheet{border-collapse:collapse;font-size:.78rem;background:rgba(0,0,0,.28)
 .ov-score{font-size:1rem;color:#b8d8d2;}
 .ov-hint{font-size:.78rem;color:#5a8580;}
 
-/* rating widget */
-#ratebtn{position:fixed;bottom:14px;left:14px;background:#1f2937;color:#fbbf24;border:1px solid #374151;
-  border-radius:8px;padding:6px 12px;font-size:.75rem;font-weight:bold;cursor:pointer;z-index:10;}
-#ratepanel{position:fixed;bottom:54px;left:14px;background:#111827;border:1px solid #374151;border-radius:12px;
-  padding:14px;display:none;flex-direction:column;gap:8px;z-index:30;width:230px;}
-#ratepanel.show{display:flex;}
-#ratepanel .stars{display:flex;gap:4px;font-size:1.5rem;cursor:pointer;justify-content:center;}
-#ratepanel .star{color:#374151;}#ratepanel .star.on{color:#fbbf24;}
-#ratepanel textarea{background:#0b1220;border:1px solid #374151;border-radius:8px;color:#eee;
-  font-family:inherit;font-size:.75rem;padding:6px;resize:none;height:48px;}
-#ratepanel button{font-family:inherit;border:none;border-radius:8px;padding:7px;font-weight:bold;cursor:pointer;
-  background:#14b8a6;color:#06141c;font-size:.78rem;}
-#ratemsg{font-size:.68rem;color:#5eead4;text-align:center;min-height:12px;}
+.ov-btns{display:flex;gap:10px;margin-top:6px;flex-wrap:wrap;justify-content:center;}
+.ov-btns button{font-family:inherit;font-size:.95rem;font-weight:bold;border:none;border-radius:10px;
+  padding:10px 24px;cursor:pointer;letter-spacing:1px;}
+#ov-again{background:linear-gradient(135deg,#5eead4,#14b8a6);color:#06141c;}
+#ov-leave{background:#dc2626;color:#fff;}
+#rating-slot{width:100%;max-width:420px;margin-top:16px;}
 @media(max-width:430px){
   .die{width:46px;height:46px;}
   table.sheet{font-size:.72rem;}
   .sheet td.cat{min-width:92px;}
+  .sheet th,.sheet td{padding:4px 7px;}
 }
 </style>
 </head>
@@ -105,24 +100,18 @@ table.sheet{border-collapse:collapse;font-size:.78rem;background:rgba(0,0,0,.28)
 <div class="dice-row" id="dicerow"></div>
 <div class="hold-hint" id="holdhint"></div>
 <div class="roll-area"><button id="rollbtn"></button></div>
+<div class="diffrow" id="diffrow"></div>
 <table class="sheet">
   <thead><tr><th></th><th id="hd-p0"></th><th id="hd-p1"></th></tr></thead>
   <tbody id="sheetbody"></tbody>
 </table>
-<div class="diffrow" id="diffrow"></div>
+<div id="rating-slot"></div>
 
 <div class="overlay" id="overlay">
   <div class="ov-title" id="ov-title"></div>
   <div class="ov-score" id="ov-score"></div>
   <div class="ov-hint" id="ov-hint"></div>
-</div>
-
-<button id="ratebtn">★</button>
-<div id="ratepanel">
-  <div class="stars" id="ratestars"></div>
-  <textarea id="ratecmt"></textarea>
-  <button id="ratesub"></button>
-  <div id="ratemsg"></div>
+  <div class="ov-btns"><button id="ov-again"></button><button id="ov-leave"></button></div>
 </div>
 
 <script>
@@ -165,17 +154,55 @@ const L={
   local2p:{ja:'ローカル2P',en:'Local 2P'},modeCpu:{ja:'CPU対戦',en:'vs CPU'},
   online:{ja:'オンライン',en:'Online'},leave:{ja:'退出',en:'Leave'},
   easy:{ja:'弱',en:'Easy'},normal:{ja:'普通',en:'Normal'},hard:{ja:'強',en:'Hard'},
-  rate:{ja:'★ 評価する',en:'★ Rate'},rateSend:{ja:'送信',en:'Submit'},
-  rateThanks:{ja:'ありがとうございました！',en:'Thank you!'},
-  ratePick:{ja:'星を選んでください',en:'Pick a star rating'},
-  rateCmt:{ja:'コメント（任意）',en:'Comment (optional)'},
+  newGame:{ja:'↻ 新しいゲーム',en:'↻ New game'},
+  diffNext:{ja:'難易度は次のゲームから適用されます',en:'New difficulty applies from the next game'},
+  playAgain:{ja:'もう一度',en:'Play again'},
+  rematch:{ja:'再戦する',en:'Rematch'},
+  waitHost:{ja:'ホストの再戦を待っています…',en:'Waiting for the host to start a rematch…'},
+  hostRematch:{ja:'「再戦する」で同じ相手ともう一度',en:'Press Rematch to play the same opponent again'},
+  oppLeft:{ja:'相手が退出しました',en:'Your opponent left the game'},
 };
-let lang=localStorage.getItem('lang')||'ja';
+const HELP={
+  ja:`<h3>遊び方</h3>
+<p>5個のサイコロで12ラウンド戦い、合計点の高い方が勝ち。</p>
+<ul><li>1ターンに最大3回ロール。ダイスをタップするとキープ（HOLD）され、次のロールで振られません。</li>
+<li>1回以上振ったら、スコア表の空欄（光っている数字）をタップして記入。各役は1回だけ、0点でも記入が必要です。</li></ul>
+<h3>役</h3>
+<table>
+<tr><td>エース〜シックス</td><td>その目の合計</td></tr>
+<tr><td>ボーナス</td><td>上段の小計63点以上で +35</td></tr>
+<tr><td>チョイス</td><td>5個の合計</td></tr>
+<tr><td>フォーダイス</td><td>4個以上同じ目 → 5個の合計</td></tr>
+<tr><td>フルハウス</td><td>3個+2個 → 5個の合計</td></tr>
+<tr><td>S.ストレート</td><td>4つ連続 → 15</td></tr>
+<tr><td>B.ストレート</td><td>5つ連続 → 30</td></tr>
+<tr><td>ヨット</td><td>5個同じ目 → 50</td></tr>
+</table>
+<p>キー操作: <code>Space</code> ロール / <code>1</code>〜<code>5</code> キープ</p>`,
+  en:`<h3>How to play</h3>
+<p>Roll five dice over 12 rounds; the higher total wins.</p>
+<ul><li>Up to 3 rolls per turn. Tap a die to HOLD it so it is not re-rolled.</li>
+<li>After at least one roll, tap an empty (highlighted) box on the score sheet. Each category is used once &mdash; you must fill one even for 0.</li></ul>
+<h3>Categories</h3>
+<table>
+<tr><td>Aces&ndash;Sixes</td><td>sum of that face</td></tr>
+<tr><td>Bonus</td><td>+35 if upper subtotal &ge; 63</td></tr>
+<tr><td>Choice</td><td>sum of all dice</td></tr>
+<tr><td>Four of a Kind</td><td>4+ alike &rarr; sum of all dice</td></tr>
+<tr><td>Full House</td><td>3 + 2 alike &rarr; sum of all dice</td></tr>
+<tr><td>S. Straight</td><td>run of 4 &rarr; 15</td></tr>
+<tr><td>B. Straight</td><td>run of 5 &rarr; 30</td></tr>
+<tr><td>Yacht</td><td>5 alike &rarr; 50</td></tr>
+</table>
+<p>Keys: <code>Space</code> roll / <code>1</code>&ndash;<code>5</code> hold</p>`
+};
+let lang=localStorage.getItem('lang')==='en'?'en':'ja';
 const t=k=>(L[k]&&L[k][lang])||k;
 const $=id=>document.getElementById(id);
 
 let difficulty=localStorage.getItem('yacht_diff')||'medium';
 if(difficulty==='normal')difficulty='medium';
+let cpuDiff=difficulty; // difficulty the CPU actually plays with; set at the start of each game
 
 const CATS=['aces','twos','threes','fours','fives','sixes','choice','fourKind','fullHouse','sStraight','bStraight','yacht'];
 const UPPER=CATS.slice(0,6);
@@ -185,6 +212,9 @@ let rollsLeft=3,turn=0,gameOver=false,winner=-1,rolling=false,cpuBusy=false;
 let sheets=[emptySheet(),emptySheet()];
 let gameMode='solo'; // 'solo'|'local2p'|'online'
 let myIdx=0,onlineRole=null,roomId=null,onlineSeq=-1,sbar=null;
+let gen=0;          // bumped on every reset; stale CPU loops / roll timers check it and bail out
+let match=0;        // online rematch counter
+let oppLeft=false;  // online: opponent announced they left
 
 function emptySheet(){const s={};CATS.forEach(c=>s[c]=null);return s;}
 
@@ -271,18 +301,29 @@ function toggleHold(i){
 }
 
 // ── Roll ─────────────────────────────────────────────────────────
+let animTid=null; // roll-animation interval (module level so a reset can cancel it)
+function stopRollAnim(){
+  if(animTid){clearInterval(animTid);animTid=null;}
+  dieEls.forEach(el=>el.classList.remove('rolling'));
+}
 function doRoll(done){
   if(rolling)return;
   rolling=true;
+  const g=gen;
   SND.sfx.capture?.();
+  stopRollAnim();
   dieEls.forEach((el,i)=>{if(!held[i])el.classList.add('rolling');});
-  const anim=setInterval(()=>{
+  const anim=animTid=setInterval(()=>{
     dieEls.forEach((el,i)=>{
       if(!held[i])el.innerHTML=dieFaceHTML(1+Math.floor(Math.random()*6));
     });
   },70);
   setTimeout(()=>{
-    clearInterval(anim);
+    clearInterval(anim);if(animTid===anim)animTid=null;
+    if(g!==gen){ // game was reset meanwhile: show the real (reset) dice again
+      if(!animTid){dieEls.forEach(el=>el.classList.remove('rolling'));renderDice();}
+      return;
+    }
     for(let i=0;i<5;i++)if(!held[i])dice[i]=1+Math.floor(Math.random()*6);
     dieEls.forEach(el=>el.classList.remove('rolling'));
     rolling=false;
@@ -354,7 +395,8 @@ function afterTurnChange(){
     if(turn===1)cpuPlay();
   }else if(gameMode==='local2p'){
     if(turn!==myIdx){
-      NETPLAY.showHandoff(pName(turn),lang,()=>{myIdx=turn;renderAll();});
+      const g=gen;
+      NETPLAY.showHandoff(pName(turn),lang,()=>{if(g!==gen||gameMode!=='local2p')return;myIdx=turn;renderAll();});
     }
   }else if(gameMode==='online'){
     if(sbar)sbar.set(isMyTurn()?t('yourTurn'):t('oppTurn'));
@@ -370,7 +412,10 @@ function roundNo(){
 function renderStatus(){
   $('roundlbl').textContent=`${t('round')} ${roundNo()} / 12`;
   const st=$('status');
-  if(gameOver){st.textContent='';return;}
+  const rb=$('rollbtn');
+  rb.textContent=`🎲 ${t('roll')} (${t('left')} ${rollsLeft})`;
+  rb.disabled=!isMyTurn()||rollsLeft<=0;
+  if(gameOver){st.textContent='';st.className='status';$('holdhint').textContent='';return;}
   let msg,cls;
   if(gameMode==='solo'){
     if(turn===0){msg=t('yourTurn');cls='me';}
@@ -382,9 +427,6 @@ function renderStatus(){
     else{msg=t('oppTurn');cls='opp';}
   }
   st.textContent=msg;st.className='status '+cls;
-  const rb=$('rollbtn');
-  rb.textContent=`🎲 ${t('roll')} (${t('left')} ${rollsLeft})`;
-  rb.disabled=!isMyTurn()||rollsLeft<=0;
   $('holdhint').textContent=isMyTurn()&&rollsLeft<3?(rollsLeft===0?t('pickCat'):t('holdHint')):'';
 }
 function renderAll(){renderDice();renderSheet();renderStatus();}
@@ -395,16 +437,8 @@ function endGame(){
   const t0=totalOf(sheets[0]),t1=totalOf(sheets[1]);
   winner=t0>t1?0:t1>t0?1:-1;
   SND.stopBGM?.();
-  const ov=$('overlay');
-  let msg,col;
-  if(winner===-1){msg=t('draw');col='#94a3b8';}
-  else if(gameMode==='solo'){msg=winner===0?t('youWin'):t('cpuWin');col=winner===0?'#5eead4':'#fda4af';}
-  else if(gameMode==='local2p'){msg=winner===0?t('p1Win'):t('p2Win');col='#5eead4';}
-  else{msg=winner===myIdx?t('youWin'):t('oppWin');col=winner===myIdx?'#5eead4':'#fda4af';}
-  $('ov-title').textContent=msg;$('ov-title').style.color=col;
-  $('ov-score').textContent=`${pName(0)} ${t0} — ${t1} ${pName(1)}`;
-  $('ov-hint').textContent=gameMode==='online'?'':t('tap');
-  ov.classList.add('show');
+  renderOverlay();
+  $('overlay').classList.add('show');
   if(gameMode==='solo'){
     if(winner===0)SND.sfx.win?.();else if(winner===1)SND.sfx.lose?.();
     if(window.TRACK)TRACK.result(winner===0?'win':winner===1?'loss':'draw');
@@ -415,19 +449,47 @@ function endGame(){
   }
   renderAll();
 }
+function renderOverlay(){
+  const t0=totalOf(sheets[0]),t1=totalOf(sheets[1]);
+  let msg,col;
+  if(winner===-1){msg=t('draw');col='#94a3b8';}
+  else if(gameMode==='solo'){msg=winner===0?t('youWin'):t('cpuWin');col=winner===0?'#5eead4':'#fda4af';}
+  else if(gameMode==='local2p'){msg=winner===0?t('p1Win'):t('p2Win');col='#5eead4';}
+  else{msg=winner===myIdx?t('youWin'):t('oppWin');col=winner===myIdx?'#5eead4':'#fda4af';}
+  $('ov-title').textContent=msg;$('ov-title').style.color=col;
+  $('ov-score').textContent=`${pName(0)} ${t0} — ${t1} ${pName(1)}`;
+  const host=onlineRole==='host';
+  $('ov-hint').textContent=gameMode==='online'?(host?t('hostRematch'):t('waitHost')):t('tap');
+  const again=$('ov-again');
+  again.textContent=gameMode==='online'?t('rematch'):t('playAgain');
+  again.style.display=gameMode==='online'&&!host?'none':'';
+  $('ov-leave').textContent=t('leave');
+  $('ov-leave').style.display=gameMode==='online'?'':'none';
+  $('overlay').style.cursor=gameMode==='online'?'default':'pointer';
+}
 $('overlay').onclick=()=>{
   if(gameMode==='online')return;
-  $('overlay').classList.remove('show');
   newGame();
 };
+$('ov-again').onclick=e=>{
+  e.stopPropagation();
+  if(gameMode==='online')hostRematch();
+  else newGame();
+};
+$('ov-leave').onclick=e=>{e.stopPropagation();leaveOnline();};
 
 function newGame(){
+  gen++;rolling=false;stopRollAnim();
+  cpuDiff=difficulty;
+  document.querySelectorAll('.np-ov:not(#np-lobby)').forEach(o=>o.remove()); // stale local-2P handoff screen
+  dieEls.forEach(el=>el.classList.remove('rolling'));
   dice=[1,2,3,4,5];held=[false,false,false,false,false];
   rollsLeft=3;turn=0;gameOver=false;winner=-1;cpuBusy=false;
   sheets=[emptySheet(),emptySheet()];
   if(gameMode==='local2p')myIdx=0;
   $('overlay').classList.remove('show');
   renderAll();
+  renderModeUI();
   SND.startBGM?.('game');
 }
 
@@ -439,7 +501,7 @@ function openCats(s){return CATS.filter(c=>s[c]===null);}
 // Decide holds for the CPU based on difficulty. Returns {stop, holds}.
 function cpuDecide(){
   const s=sheets[1],cnt=faceCounts(dice);
-  if(difficulty==='easy'){
+  if(cpuDiff==='easy'){
     return{stop:false,holds:dice.map(()=>Math.random()<0.5)};
   }
   // shared analysis
@@ -453,7 +515,7 @@ function cpuDecide(){
   }
   const yachtMade=cnt.some(c=>c===5);
   const bStrMade=hasRun(dice,5);
-  if(difficulty==='medium'){
+  if(cpuDiff==='medium'){
     if(yachtMade||bStrMade)return{stop:true,holds:held};
     // keep the most frequent face
     const holds=dice.map(v=>v===bestFace);
@@ -499,12 +561,12 @@ function cpuDecide(){
 function cpuChooseCat(){
   const s=sheets[1],open=openCats(s);
   const scored=open.map(c=>({c,v:calcScore(c,dice)}));
-  if(difficulty==='easy'){
+  if(cpuDiff==='easy'){
     scored.sort((a,b)=>b.v-a.v);
     const top=scored.filter(x=>x.v===scored[0].v);
     return top[Math.floor(Math.random()*top.length)].c;
   }
-  if(difficulty==='medium'){
+  if(cpuDiff==='medium'){
     scored.sort((a,b)=>b.v-a.v);
     if(scored[0].v>0)return scored[0].c;
     // dump zero into the cheapest upper slot
@@ -540,59 +602,139 @@ function cpuChooseCat(){
 
 async function cpuPlay(){
   if(gameOver)return;
+  const g=gen,live=()=>g===gen&&gameMode==='solo'&&!gameOver&&turn===1;
   cpuBusy=true;renderStatus();
   await sleep(650);
-  while(rollsLeft>0&&!gameOver){
+  while(rollsLeft>0&&live()){
     rollsLeft--;
     await new Promise(res=>doRoll(res));
-    await sleep(difficulty==='easy'?500:700);
+    if(!live())return;
+    await sleep(cpuDiff==='easy'?500:700);
+    if(!live())return;
     if(rollsLeft===0)break;
     const{stop,holds}=cpuDecide();
     if(stop)break;
     held=holds;renderDice();
     await sleep(550);
   }
-  if(gameOver){cpuBusy=false;return;}
+  if(!live()){if(g===gen)cpuBusy=false;return;}
   const cat=cpuChooseCat();
   await sleep(400);
+  if(!live())return;
   cpuBusy=false;
   scoreCat(cat,true);
 }
 
 // ── Online ───────────────────────────────────────────────────────
-function getState(){
-  return{dice:[...dice],held:[...held],rollsLeft,turn,
-    sheets:[{...sheets[0]},{...sheets[1]}],gameOver,winner,seq:++onlineSeq};
+// Turn-based: whoever is on turn writes the whole state (seq++); the other side only
+// applies states with a higher seq. Rematch is host-driven (match++); the guest follows.
+function getState(extra){
+  return Object.assign({dice:[...dice],held:[...held],rollsLeft,turn,
+    sheets:[{...sheets[0]},{...sheets[1]}],gameOver,winner,match,seq:++onlineSeq},extra||{});
 }
-async function pushOnline(){
-  try{await NETPLAY.pushState(roomId,getState());}catch(e){console.error(e);}
+// Writes are chained so they reach the server in order (a late "hold" PATCH must never
+// overwrite the following "score + hand turn over" PATCH).
+let pushChain=Promise.resolve();
+function queuePush(rid,st){
+  pushChain=pushChain.then(()=>NETPLAY.pushState(rid,st)).catch(e=>console.error(e));
+  return pushChain;
+}
+function pushOnline(){
+  if(gameMode!=='online'||!roomId)return;
+  queuePush(roomId,getState());
   afterTurnChange();
 }
 function applyState(st){
   dice=[...st.dice];held=[...st.held];rollsLeft=st.rollsLeft;turn=st.turn;
   sheets=[{...st.sheets[0]},{...st.sheets[1]}];
   onlineSeq=st.seq;
+  match=st.match||0;
+  if(gameOver&&!st.gameOver){ // host started a rematch
+    gameOver=false;winner=-1;
+    $('overlay').classList.remove('show');
+    SND.startBGM?.('game');
+  }
   if(st.gameOver&&!gameOver){endGame();}
   else renderAll();
 }
 function onPoll(room){
-  if(!room.state||room.state.seq<=onlineSeq)return;
+  if(gameMode!=='online'||room.id!==roomId)return;
+  if(!room.state)return;
+  // Leave markers are checked BEFORE the seq filter: the leaver's seq may be stale/colliding.
+  if(room.status==='closed'){opponentLeft();return;}
+  if(room.state.left!=null&&room.state.left!==myIdx){opponentLeft();return;}
+  if(room.state.seq<=onlineSeq)return;
   applyState(room.state);
   afterTurnChange();
 }
 function initOnlineState(){
   return{dice:[1,2,3,4,5],held:[false,false,false,false,false],rollsLeft:3,turn:0,
-    sheets:[emptySheet(),emptySheet()],gameOver:false,winner:-1,seq:0};
+    sheets:[emptySheet(),emptySheet()],gameOver:false,winner:-1,match:0,seq:0};
 }
-
-function leaveOnline(){
+function hostRematch(){
+  if(gameMode!=='online'||onlineRole!=='host'||!gameOver)return;
+  match++;
+  newGame();
+  pushOnline();
+}
+function enterOnline(id,role,state){
+  gen++;cpuBusy=false;rolling=false;stopRollAnim();gameOver=false;winner=-1;oppLeft=false;
+  document.querySelectorAll('.np-ov:not(#np-lobby)').forEach(o=>o.remove());
+  $('overlay').classList.remove('show');
+  roomId=id;gameMode='online';onlineRole=role;myIdx=role==='host'?0:1;onlineSeq=-1;
+  pushChain=Promise.resolve();
+  makeSbar();
+  applyState(state||initOnlineState());
+  renderModeUI();
+  NETPLAY.startPoll(roomId,1500,onPoll,{onGone:()=>{if(gameMode==='online')opponentLeft();}});
+  SND.startBGM?.('game');
+  afterTurnChange();
+}
+function makeSbar(){
+  if(sbar){sbar.remove();sbar=null;}
+  if(gameMode!=='online')return;
+  sbar=NETPLAY.statusBar(lang);sbar.online(onlineRole);
+}
+function resetToSolo(){
   NETPLAY.stopPoll();
   if(sbar){sbar.remove();sbar=null;}
-  gameMode='solo';myIdx=0;onlineRole=null;roomId=null;onlineSeq=-1;
-  $('leavebtn').style.display='none';
-  $('local2pbtn').style.display='';
-  $('onlinebtn').style.display='';
+  gameMode='solo';myIdx=0;onlineRole=null;roomId=null;onlineSeq=-1;oppLeft=false;
   newGame();
+}
+function leaveOnline(){
+  const rid=roomId;
+  if(gameMode==='online'&&rid){
+    // Tell the opponent we are gone; the last one out deletes the room.
+    if(oppLeft)NETPLAY.deleteRoom(rid);
+    else notifyLeave();
+  }
+  resetToSolo();
+}
+// Leaving while in a room ("Leave", "← ARCADE", closing the tab): an unconditional
+// status:'closed' write. It is not part of `state`, so neither a later state push nor the
+// receiver's seq filter can drop it; keepalive lets it outlive the navigation. Once per room.
+let leaveSent=null;
+function notifyLeave(){
+  if(gameMode!=='online'||!roomId||oppLeft||leaveSent===roomId)return;
+  leaveSent=roomId;
+  const rid=roomId;
+  NETPLAY.stopPoll();
+  try{
+    fetch(ARCADE_SB.url+`/rest/v1/rooms?id=eq.${rid}`,{method:'PATCH',keepalive:true,
+      headers:{'apikey':ARCADE_SB.key,'Authorization':'Bearer '+ARCADE_SB.key,
+        'Content-Type':'application/json','Prefer':'return=minimal'},
+      body:JSON.stringify({status:'closed',updated_at:new Date().toISOString()})}).catch(()=>{});
+  }catch(e){}
+}
+window.addEventListener('arcade:leave',notifyLeave);
+window.addEventListener('pagehide',notifyLeave);
+function opponentLeft(){
+  const rid=roomId;
+  oppLeft=true;
+  NETPLAY.stopPoll();
+  if(rid)NETPLAY.deleteRoom(rid);
+  GAMEKIT.toast(t('oppLeft'),5000);
+  resetToSolo();
 }
 
 // ── Buttons ──────────────────────────────────────────────────────
@@ -605,81 +747,70 @@ $('rollbtn').onclick=playerRoll;
 $('local2pbtn').onclick=()=>{
   if(gameMode==='online')return;
   gameMode=gameMode==='local2p'?'solo':'local2p';
-  $('local2pbtn').textContent=gameMode==='local2p'?t('modeCpu'):t('local2p');
   newGame();
 };
 $('onlinebtn').onclick=()=>{
+  if(gameMode==='online'||document.getElementById('np-lobby'))return;
   NETPLAY.showLobby({
     game:'yacht',lang,
     initState:initOnlineState,
-    onHost:(id,room)=>{
-      roomId=id;gameMode='online';myIdx=0;onlineRole='host';onlineSeq=0;
-      $('local2pbtn').style.display='none';$('onlinebtn').style.display='none';
-      $('leavebtn').style.display='';
-      sbar=NETPLAY.statusBar(lang);sbar.online('host');
-      applyState(room.state||initOnlineState());
-      NETPLAY.startPoll(roomId,1500,onPoll);
-      SND.startBGM?.('game');
-      afterTurnChange();
-    },
-    onJoin:(room,tok)=>{
-      roomId=room.id;gameMode='online';myIdx=1;onlineRole='guest';
-      $('local2pbtn').style.display='none';$('onlinebtn').style.display='none';
-      $('leavebtn').style.display='';
-      sbar=NETPLAY.statusBar(lang);sbar.online('guest');
-      if(room.state){applyState(room.state);}
-      NETPLAY.startPoll(roomId,1500,onPoll);
-      SND.startBGM?.('game');
-      afterTurnChange();
-    },
+    onHost:(id,room)=>enterOnline(id,'host',room.state),
+    onJoin:(room,tok)=>enterOnline(room.id,'guest',room.state),
     onCancel:()=>{}
   });
 };
 $('leavebtn').onclick=leaveOnline;
 
+// Mode-dependent chrome: top buttons, difficulty row (+ new-game button)
+function renderModeUI(){
+  const on=gameMode==='online';
+  $('local2pbtn').textContent=gameMode==='local2p'?t('modeCpu'):t('local2p');
+  $('local2pbtn').style.display=on?'none':'';
+  $('onlinebtn').style.display=on?'none':'';
+  $('leavebtn').style.display=on?'block':'none'; // CSS default is display:none
+  $('diffrow').style.display=on?'none':'flex';
+  $('diffrow').querySelectorAll('button[data-diff]').forEach(b=>{
+    b.style.display=gameMode==='solo'?'':'none';
+    b.textContent=t(b.dataset.lab);
+    b.style.background=b.dataset.diff===difficulty?'#14b8a6':'#374151';
+  });
+  $('newbtn').textContent=t('newGame');
+}
+
 // Difficulty buttons
 const DIFFS=[['easy','easy'],['medium','normal'],['hard','hard']]; // [value, label key]
 DIFFS.forEach(([d,lab])=>{
   const b=document.createElement('button');
-  b.style.background=d===difficulty?'#14b8a6':'#374151';
-  b.textContent=t(lab);
+  b.dataset.diff=d;b.dataset.lab=lab;
   b.onclick=()=>{
+    if(d===difficulty)return;
     difficulty=d;localStorage.setItem('yacht_diff',d);
-    $('diffrow').querySelectorAll('button').forEach((x,i)=>{
-      x.style.background=DIFFS[i][0]===difficulty?'#14b8a6':'#374151';
-    });
-    if(gameMode==='solo')newGame();
+    // Only restart when nothing has happened yet; otherwise apply from the next game.
+    const fresh=!gameOver&&turn===0&&rollsLeft===3&&!rolling&&!cpuBusy&&
+      CATS.every(c=>sheets[0][c]===null&&sheets[1][c]===null);
+    if(gameMode==='solo'&&fresh)newGame();
+    else{renderModeUI();if(gameMode==='solo'&&!gameOver)GAMEKIT.toast(t('diffNext'));}
   };
   $('diffrow').appendChild(b);
 });
+{
+  const b=document.createElement('button');
+  b.id='newbtn';b.style.background='#7c3aed';
+  b.onclick=()=>{if(gameMode!=='online')newGame();};
+  $('diffrow').appendChild(b);
+}
 
-// ── Rating widget ────────────────────────────────────────────────
-const SB_URL=ARCADE_SB.url;
-const SB_KEY=ARCADE_SB.key;
-let rateSel=0;
-(function(){
-  const stars=$('ratestars');
-  for(let i=1;i<=5;i++){
-    const s=document.createElement('span');
-    s.className='star';s.textContent='★';
-    s.onclick=()=>{rateSel=i;stars.querySelectorAll('.star').forEach((x,j)=>x.classList.toggle('on',j<i));};
-    stars.appendChild(s);
-  }
-})();
-$('ratebtn').onclick=()=>$('ratepanel').classList.toggle('show');
-$('ratesub').onclick=async()=>{
-  if(!rateSel){$('ratemsg').textContent=t('ratePick');return;}
-  const me=JSON.parse(localStorage.getItem('arcade_user')||'null');
-  const body={game:'yacht',stars:rateSel,comment:$('ratecmt').value.trim()||null};
-  if(me){body.user_id=me.id;body.username=me.username;}
-  try{
-    await fetch(SB_URL+'/rest/v1/ratings',{method:'POST',
-      headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'},
-      body:JSON.stringify(body)});
-    $('ratemsg').textContent=t('rateThanks');
-    setTimeout(()=>{$('ratepanel').classList.remove('show');$('ratemsg').textContent='';},1200);
-  }catch(_){$('ratemsg').textContent='Error';}
-};
+// Keyboard: Space/Enter = roll, 1-5 = hold die
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const tg=e.target;
+  if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'||tg.isContentEditable))return;
+  if(document.querySelector('.np-ov'))return;
+  if(e.key===' '||e.key==='Enter'){
+    if(tg&&tg.tagName==='BUTTON')return; // let the focused button handle it
+    e.preventDefault();playerRoll();
+  }else if(/^[1-5]$/.test(e.key)){toggleHold(+e.key-1);}
+});
 
 // ── Init ─────────────────────────────────────────────────────────
 function applyLang(){
@@ -689,10 +820,19 @@ function applyLang(){
   $('local2pbtn').textContent=gameMode==='local2p'?t('modeCpu'):t('local2p');
   $('onlinebtn').textContent=t('online');
   $('leavebtn').textContent=t('leave');
-  $('ratebtn').textContent=t('rate');
-  $('ratesub').textContent=t('rateSend');
-  $('ratecmt').placeholder=t('rateCmt');
+  renderModeUI();
 }
+// Language toggle (GAMEKIT): re-render every visible text immediately
+GAMEKIT.langButton(l=>{
+  lang=l==='en'?'en':'ja';
+  applyLang();
+  renderAll();
+  if(gameOver)renderOverlay();
+  if(sbar){makeSbar();afterTurnChange();}
+});
+GAMEKIT.help(HELP);
+GAMEKIT.rating('yacht',{mount:'#rating-slot'});
+document.documentElement.lang=lang;
 applyLang();
 buildDice();
 newGame();

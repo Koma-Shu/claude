@@ -9,95 +9,133 @@
 <script src="../../sound.js"></script>
 <script src="../../track.js"></script>
 <script src="../../cards.js"></script>
+<script src="../../gamekit.js"></script>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   body{background:radial-gradient(circle at 50% 28%,#4a2a1a,#241008);min-height:100vh;
     font-family:'Hiragino Sans','Meiryo','Segoe UI',sans-serif;color:#ffeede;
-    display:flex;flex-direction:column;align-items:center;padding:46px 8px 20px;--cw:46px;--ch:65px;}
-  h1{font-size:1.3rem;letter-spacing:4px;color:#ffb87a;margin-bottom:6px;}
+    display:flex;flex-direction:column;align-items:center;padding:62px 8px 120px;--cw:46px;--ch:65px;}
+  h1{font-size:1.3rem;letter-spacing:4px;color:#ffb87a;margin-bottom:6px;text-align:center;}
   .cpus{display:flex;gap:12px;margin-bottom:8px;flex-wrap:wrap;justify-content:center;}
   .cpu{background:rgba(0,0,0,.3);border-radius:10px;padding:6px 14px;font-size:.8rem;text-align:center;min-width:78px;}
   .cpu.act{outline:2px solid #ffb87a;}.cpu.victim{outline:2px solid #ff5050;}
   .cpu.safe{opacity:.5;}.cpu .n{font-weight:bold;}
-  .draw-zone{min-height:calc(var(--ch)+30px);display:flex;flex-direction:column;align-items:center;gap:6px;
-    background:rgba(0,0,0,.2);border-radius:12px;padding:10px 16px;margin-bottom:8px;}
-  .draw-lbl{font-size:.78rem;opacity:.8;}
+  .draw-zone{min-height:calc(var(--ch) + 30px);display:flex;flex-direction:column;align-items:center;gap:6px;
+    background:rgba(0,0,0,.2);border-radius:12px;padding:10px 16px;margin-bottom:8px;max-width:100%;}
+  .draw-lbl{font-size:.78rem;opacity:.8;text-align:center;}
   .draw-cards{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;max-width:680px;}
-  .turn{font-size:.88rem;margin:6px 0;min-height:20px;text-align:center;}
-  .myhand{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:820px;margin-top:6px;}
-  .controls{margin-top:14px;display:flex;gap:12px;}
+  .turn{font-size:.88rem;margin:6px 0 2px;min-height:20px;text-align:center;}
+  .last-act{font-size:.74rem;opacity:.7;min-height:16px;text-align:center;}
+  .hand-lbl{font-size:.78rem;opacity:.85;margin-top:6px;text-align:center;}
+  .myhand{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:820px;margin-top:6px;min-height:var(--ch);}
+  .controls{margin-top:14px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;}
   button{font-family:inherit;font-size:.9rem;font-weight:bold;border:none;border-radius:9px;padding:10px 22px;cursor:pointer;}
+  button:disabled{opacity:.5;cursor:default;}
   .b-new{background:#ffb87a;color:#222;}
-  .topbtn{position:fixed;top:12px;left:12px;background:#374151;color:#fff;border-radius:8px;padding:7px 14px;font-size:.8rem;cursor:pointer;border:none;}
+  .b-leave{background:#374151;color:#fff;}
   .win-msg{font-size:1.15rem;font-weight:bold;margin-top:12px;text-align:center;}
   .rank-list{font-size:.8rem;opacity:.85;margin-top:4px;text-align:center;}
   .pcard.draw-pick{cursor:pointer;}
   .pcard.draw-pick:hover{transform:translateY(-10px);box-shadow:0 8px 16px rgba(0,0,0,.5);}
+  .set-row{margin-top:8px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;}
+  .set-lbl{font-size:.78rem;color:#aaa;margin-right:4px;}
+  .sbtn{font-size:.75rem;font-weight:bold;border:none;border-radius:6px;padding:5px 10px;cursor:pointer;color:#fff;background:#374151;}
+  .sbtn.on{background:#7c3aed;}
+  #rating-slot{width:100%;max-width:520px;margin-top:18px;}
 </style>
 </head>
 <body>
-<button class="topbtn" id="backbtn" onclick="location.href='arcade.html'">戻る</button>
-<button class="topbtn" id="modebtn" style="left:auto;right:12px;background:#7c3aed;"></button>
+<button class="topbtn" id="backbtn" onclick="location.href='arcade.html'" style="display:none">戻る</button>
 <h1 id="title">ババ抜き</h1>
 <div class="cpus" id="cpus"></div>
 <div class="draw-zone" id="drawzone"></div>
 <div class="turn" id="turn"></div>
+<div class="last-act" id="lastact"></div>
+<div class="hand-lbl" id="handlbl"></div>
 <div class="myhand" id="myhand"></div>
 <div class="win-msg" id="winmsg"></div>
 <div class="rank-list" id="ranklist"></div>
-<div class="controls"><button class="b-new" id="newbtn"></button></div>
+<div class="controls"><button class="b-new" id="newbtn"></button><button class="b-leave" id="leavebtn" style="display:none"></button></div>
+<div id="settings"></div>
+<div id="rating-slot"></div>
 
 <script>
 const L={
-  title:{ja:'ババ抜き',en:'Old Maid'},you:{ja:'あなた',en:'You'},
+  title:{ja:'ババ抜き',en:'Old Maid'},titleOdd:{ja:'ジジ抜き',en:'Old Maid (Odd-Out)'},you:{ja:'あなた',en:'You'},
   yourdraw:{ja:'から1枚引く',en:': draw one'},
   drawing:{ja:'が引いています…',en:' is drawing…'},
   cputurn:{ja:'の番…',en:'\'s turn…'},newgame:{ja:'新しいゲーム',en:'New Game'},
+  rematch:{ja:'もう一度遊ぶ',en:'Play Again'},
   safe:{ja:'あがり',en:'SAFE'},
   youlose:{ja:'あなたがババ！負け…',en:'You got the Old Maid! You lose…'},
+  youloseOdd:{ja:'最後まで残ってしまった！負け…',en:'You were left holding the odd card! You lose…'},
   youwin:{ja:'あがり！勝ち！',en:'You\'re safe — you win!'},finished:{ja:'ゲーム終了',en:'Game Over'},
-  drew:{ja:'が引いた！',en:' drew!'},pair:{ja:'✨ ペア成立！',en:'✨ PAIR!'},
+  loses:{ja:'の負け！',en:' loses!'},
+  drew:{ja:'が引いた！',en:' drew!'},pair:{ja:'✨ ペア成立！',en:'✨ PAIR!'},pairShort:{ja:'✨ペア',en:'✨pair'},
+  drewFrom:{ja:'が引いた ←',en:' drew from '},
   back:{ja:'戻る',en:'Back'},
   modeJoker:{ja:'ババ抜き(🃏)',en:'Joker Mode'},
-  modeOdd:{ja:'ジジ抜き',en:'Odd-Out'},
-  p2:{ja:'P2',en:'P2'},opponent:{ja:'相手',en:'Opponent'},
+  modeOdd:{ja:'ジジ抜き',en:'Odd-Out'},rule:{ja:'ルール',en:'Rule'},players:{ja:'人数',en:'Players'},
+  p1:{ja:'P1',en:'P1'},p2:{ja:'P2',en:'P2'},opponent:{ja:'相手',en:'Opponent'},
   online:{ja:'オンライン',en:'Online'},local2p:{ja:'ローカル2P',en:'Local 2P'},
+  leave:{ja:'オンライン終了',en:'Leave Online'},
+  waitHost:{ja:'ホストの再戦待ち…',en:'Waiting for host…'},
+  oppLeft:{ja:'相手が退出しました',en:'Your opponent left the game'},
+  applyNext:{ja:'次のゲームから反映されます',en:'Applies from the next game'},
+  hostDecides:{ja:'オンラインではホストの設定が使われます',en:'Online games use the host\'s settings'},
   waiting:{ja:'相手の番…',en:'Opponent\'s turn…'},
+  yourTurn:{ja:'あなたの番',en:'Your turn'},turnOf:{ja:'の番',en:'\'s turn'},
   tapToDraw:{ja:'カードをタップして引く',en:'Tap a card to draw'},
-  easy:{ja:'弱',en:'Easy'},normal:{ja:'普通',en:'Normal'},hard:{ja:'強',en:'Hard'},diff:{ja:'難易度',en:'Difficulty'},cards:{ja:'枚',en:' cards'},
+  hand:{ja:'あなたの手札',en:'Your hand'},handOf:{ja:'の手札',en:'\'s hand'},
+  outWait:{ja:'あがり！残りの決着を待っています…',en:'You\'re out! Waiting for the others…'},
+  easy:{ja:'弱',en:'Easy'},normal:{ja:'普通',en:'Normal'},hard:{ja:'強',en:'Hard'},diff:{ja:'難易度',en:'Difficulty'},cards:{ja:'枚',en:' cards'},card1:{ja:'枚',en:' card'},nextLbl:{ja:'次回',en:'next'},handoffWait:{ja:'端末を渡してください',en:'Pass the device'},
 };
-let lang=localStorage.getItem('lang')||'ja';
+let lang=(window.GAMEKIT?GAMEKIT.lang():(localStorage.getItem('lang')||'ja'));
 const t=k=>(L[k]&&L[k][lang])||k;
+const cardsTxt=n=>n+t(n===1?'card1':'cards');
 const C=window.CARDS,$=id=>document.getElementById(id);
-let jokerMode=(localStorage.getItem('oldmaid_joker')==='1');
+// Saved preferences (used when the next game is dealt). The variables below are the CURRENT game's.
+const prefJoker=()=>localStorage.getItem('oldmaid_joker')!=='0';   // default: classic Joker mode
+const prefNp=()=>{const n=parseInt(localStorage.getItem('oldmaid_np'));return n>=2&&n<=6?n:4;};
+let jokerMode=prefJoker();
 let difficulty=localStorage.getItem('oldmaid_diff')||'medium';
 if(difficulty==='normal')difficulty='medium'; // legacy value from old button bug
-let jokerTrail=null; // tracks which player most recently received a no-match card (likely the joker)
 
-let np=parseInt(localStorage.getItem('oldmaid_np'))||4;
-let gameMode='solo',myIdx=0,onlineRole=null,roomId=null,onlineSeq=-1,sbar=null;
-let hands,turn,safeOrder,gameOver,phase,victim;
+let np=prefNp();
+let gameMode='solo',myIdx=0,onlineRole=null,roomId=null,onlineSeq=-1,sbar=null,round=0;
+let hands,turn,safeOrder,gameOver,phase,victim,lastAct=null;
 let trackSent=false;
+// Local 2P: while the device is being handed over, nothing private may be rendered.
+let handoffPending=false,handoffWho=-1;
+// Every new deal bumps gen; timers/callbacks from an older deal are ignored.
+let gen=0;
+function later(fn,ms){const g=gen;return setTimeout(()=>{if(g===gen)fn();},ms);}
+function closeHandoffs(){handoffPending=false;handoffWho=-1;document.querySelectorAll('.np-ov:not(#np-lobby)').forEach(o=>o.remove());}
+// Solo: once you are out the result is decided, so let the CPUs finish quickly.
+const spd=()=>(gameMode==='solo'&&safeOrder&&safeOrder.includes(myIdx))?0.3:1;
 
 function isHuman(p){return gameMode==='solo'?p===myIdx:(p===0||p===1);}
 function playerLabel(p){
+  if(gameMode==='local2p'&&p<2)return p===0?t('p1'):t('p2');
   if(p===myIdx)return t('you');
-  if(gameMode==='local2p'&&p<2)return t('p2');
   if(gameMode==='online'&&p<2)return t('opponent');
   return 'CPU '+p;
 }
 
-function computeInitState(){
+function computeInitState(n,joker){
   let deck=C.shuffle(C.makeDeck());
-  if(jokerMode){deck.push({joker:true,rank:'JOKER',suit:'JOKER',value:-1,id:'JOKER'});C.shuffle(deck);}
+  if(joker){deck.push({joker:true,rank:'JOKER',suit:'JOKER',value:-1,id:'JOKER'});C.shuffle(deck);}
   else deck.pop();
-  const h=Array.from({length:np},()=>[]);
-  deck.forEach((c,i)=>h[i%np].push(c));
+  const h=Array.from({length:n},()=>[]);
+  deck.forEach((c,i)=>h[i%n].push(c));
   h.forEach(hh=>{discardPairs(hh);C.shuffle(hh);});
-  const tt=0;
-  return{hands:h,turn:tt,safeOrder:[],gameOver:false,phase:'turn',victim:-1,seq:0};
+  return{hands:h,turn:0,safeOrder:[],gameOver:false,phase:'turn',victim:-1,np:n,joker:!!joker,round:0,last:null,seq:0};
 }
-function applyState(st){hands=st.hands;turn=st.turn;safeOrder=st.safeOrder;gameOver=st.gameOver;phase=st.phase;victim=st.victim;}
+function applyState(st){
+  hands=st.hands;turn=st.turn;safeOrder=st.safeOrder||[];gameOver=!!st.gameOver;phase=st.phase;victim=st.victim;
+  if(st.np)np=st.np;if('joker' in st)jokerMode=!!st.joker;
+  round=st.round||0;lastAct=st.last||null;
+}
 function discardPairs(h){
   const byVal={};h.forEach(c=>{(byVal[c.value]=byVal[c.value]||[]).push(c);});
   for(const v in byVal){let g=byVal[v];while(g.length>=2){const a=g.pop(),b=g.pop();h.splice(h.indexOf(a),1);h.splice(h.indexOf(b),1);}}
@@ -107,234 +145,415 @@ function nextActive(from){
   for(let i=0;i<np;i++){n=(n+1)%np;if(hands[n]&&hands[n].length>0&&!safeOrder.includes(n))break;}
   return n;
 }
+function resetResult(){const m=$('winmsg');m.textContent='';m.style.color='';$('ranklist').textContent='';trackSent=false;}
 function setup(){
-  myIdx=(gameMode==='online'&&onlineRole==='guest')?1:0;
-  const st=computeInitState();onlineSeq=st.seq;
+  gen++;closeHandoffs();
+  myIdx=0;np=prefNp();jokerMode=prefJoker();
+  const st=computeInitState(np,jokerMode);onlineSeq=st.seq;
   applyState(st);
-  $('winmsg').textContent='';$('ranklist').textContent='';trackSent=false;
-  render();
+  resetResult();
+  relabel();
   if(checkSafe())return;
-  setTimeout(startTurn,500);
+  later(startTurn,500);
 }
 
 function render(){
-  $('title').textContent=t('title');$('newbtn').textContent=t('newgame');
-  $('backbtn').textContent=t('back');
-  $('modebtn').textContent=jokerMode?t('modeJoker'):t('modeOdd');
+  $('title').textContent=jokerMode?t('title'):t('titleOdd');document.title=$('title').textContent;
   const cE=$('cpus');cE.innerHTML='';
   for(let p=0;p<np;p++){
     if(p===myIdx)continue;
     const d=document.createElement('div');
     let cls='cpu';if(turn===p&&!gameOver)cls+=' act';if(victim===p)cls+=' victim';if(safeOrder.includes(p))cls+=' safe';
-    d.className=cls;
-    let st=safeOrder.includes(p)?'✅'+t('safe'):`${(hands[p]||[]).length}${t('cards')}`;
+    d.className=cls;d.dataset.p=p;
+    let st=safeOrder.includes(p)&&!(gameOver&&safeOrder[safeOrder.length-1]===p)?'✅'+t('safe'):cardsTxt((hands[p]||[]).length);
     d.innerHTML=`<div class="n">${playerLabel(p)}</div><div>${st}</div>`;
     cE.appendChild(d);
   }
   const dz=$('drawzone');dz.innerHTML='';
+  if(handoffPending){
+    const lbl=document.createElement('div');lbl.className='draw-lbl';
+    lbl.textContent='📱 '+playerLabel(handoffWho)+t('turnOf')+' — '+t('handoffWait');dz.appendChild(lbl);
+    $('turn').textContent=playerLabel(handoffWho)+t('turnOf');
+    $('lastact').textContent='';$('handlbl').textContent='';$('myhand').innerHTML='';
+    renderResult();return;
+  }
   const isMyTurn=turn===myIdx&&!gameOver;
   if(phase==='pick'&&isMyTurn&&victim>=0){
     const lbl=document.createElement('div');lbl.className='draw-lbl';
-    lbl.textContent=playerLabel(victim)+t('yourdraw')+' — '+t('tapToDraw');
+    lbl.textContent=(gameMode==='local2p'?playerLabel(myIdx)+': ':'')+playerLabel(victim)+t('yourdraw')+' — '+t('tapToDraw');
     dz.appendChild(lbl);
     const dc=document.createElement('div');dc.className='draw-cards';
     (hands[victim]||[]).forEach((c,i)=>{
-      const el=C.cardEl(c,gameMode==='online'&&victim===myIdx?true:false);
+      const el=C.cardEl(c,false);
       el.classList.add('draw-pick');el.onclick=()=>playerDraw(i);dc.appendChild(el);
     });
     dz.appendChild(dc);
-  }else if(phase==='cpudraw'&&victim>=0){
+  }else if(phase==='cpudraw'&&victim>=0&&!gameOver){
     const lbl=document.createElement('div');lbl.className='draw-lbl';
     lbl.textContent=`${playerLabel(turn)} → ${playerLabel(victim)}${t('drawing')}`;
     dz.appendChild(lbl);
     const dc=document.createElement('div');dc.className='draw-cards';
-    (hands[victim]||[]).forEach(c=>dc.appendChild(C.cardEl(c,victim===myIdx)));
+    (hands[victim]||[]).forEach(c=>dc.appendChild(C.cardEl(c,victim===myIdx&&!(gameMode==='local2p'&&isHuman(turn)))));
     dz.appendChild(dc);
   }
   let turnTxt;
   if(gameOver)turnTxt=t('finished');
-  else if(isMyTurn)turnTxt='';
+  else if(isMyTurn)turnTxt=gameMode==='local2p'?playerLabel(myIdx)+t('turnOf'):t('yourTurn');
+  else if(gameMode!=='local2p'&&safeOrder.includes(myIdx))turnTxt=t('outWait');
   else if(!isHuman(turn))turnTxt=playerLabel(turn)+t('cputurn');
+  else if(gameMode==='local2p')turnTxt=playerLabel(turn)+t('cputurn');
   else turnTxt=t('waiting');
   $('turn').textContent=turnTxt;
+  $('lastact').textContent=lastAct&&lastAct.d!=null?`${playerLabel(lastAct.d)}${t('drewFrom')}${playerLabel(lastAct.f)}${lastAct.pair?'  '+t('pairShort'):''}`:'';
+  const mine=hands[myIdx]||[];
+  $('handlbl').textContent=(gameMode==='local2p'?playerLabel(myIdx)+t('handOf'):t('hand'))+
+    (safeOrder.includes(myIdx)&&!(gameOver&&safeOrder[safeOrder.length-1]===myIdx)?' — ✅'+t('safe'):` (${cardsTxt(mine.length)})`);
   const mh=$('myhand');mh.innerHTML='';
-  (hands[myIdx]||[]).forEach(c=>mh.appendChild(C.cardEl(c,true)));
+  mine.forEach(c=>mh.appendChild(C.cardEl(c,true)));
+  renderResult();
+}
+function renderResult(){
+  const m=$('winmsg');
+  if(!gameOver||!safeOrder.length){m.textContent='';$('ranklist').textContent='';return;}
+  const loser=safeOrder[safeOrder.length-1];
+  if(gameMode==='local2p'){m.textContent='🃏 '+playerLabel(loser)+t('loses');m.style.color='#ffe27a';}
+  else if(loser===myIdx){m.textContent='😱 '+(jokerMode?t('youlose'):t('youloseOdd'));m.style.color='#ff9090';}
+  else{m.textContent='🎉 '+t('youwin');m.style.color='#7dffb0';}
+  $('ranklist').textContent=safeOrder.map((p,i)=>`${i<safeOrder.length-1?'✅':'💀'} ${playerLabel(p)}`).join('   ');
 }
 
 function startTurn(){
   if(gameOver)return;
+  // Safety: never let a player who is already out take a turn.
+  if(safeOrder.includes(turn)||!(hands[turn]&&hands[turn].length)){
+    if(checkSafe())return;
+    turn=nextActive(turn);
+  }
   victim=nextActive(turn);
   if(victim===turn){checkSafe();return;}
-  if(isHuman(turn)&&turn===myIdx){phase='pick';render();}
-  else if(isHuman(turn)&&turn!==myIdx){
-    // Other human's turn (local2p or online)
-    if(gameMode==='local2p'){
-      phase='cpudraw';render();
-      NETPLAY.showHandoff(playerLabel(turn),lang,()=>{myIdx=turn;phase='pick';render();});
-    }else{
-      phase='cpudraw';render(); // online: wait for their push
-    }
-  }else{
-    phase='cpudraw';render();setTimeout(()=>cpuDraw(),900);
+  if(isHuman(turn)&&turn===myIdx){phase='pick';render();return;}
+  phase='cpudraw';
+  if(isHuman(turn)&&gameMode==='local2p'){showHandoffFor(turn);return;}
+  render();
+  if(isHuman(turn)){
+    // Other human's turn
+    // online: wait for their push
+  }else if(gameMode!=='online'||onlineRole==='host'){
+    later(cpuDraw,900*spd()); // CPUs are run by the host online
   }
 }
+// Local 2P: hide everything private, then hand the device to `who`.
+function showHandoffFor(who){
+  closeHandoffs();
+  handoffPending=true;handoffWho=who;render();
+  const g=gen;
+  NETPLAY.showHandoff(playerLabel(who),lang,()=>{
+    if(g!==gen||turn!==who||gameOver||handoffWho!==who)return;
+    handoffPending=false;handoffWho=-1;
+    // Reshuffle the victim's hand so any order glimpsed earlier is useless.
+    if(hands[victim])C.shuffle(hands[victim]);
+    myIdx=who;phase='pick';render();
+  });
+}
 function playerDraw(i){
-  if(phase!=='pick'||turn!==myIdx)return;
+  if(phase!=='pick'||turn!==myIdx||gameOver)return;
   takeCard(myIdx,victim,i);
 }
+// Index of the card nobody can pair (the Joker, or in Odd-Out the card whose rank count is odd), or -1.
+function badIdx(h){
+  if(jokerMode)return h.findIndex(c=>c.joker);
+  const cnt={};hands.forEach(hh=>hh.forEach(c=>{cnt[c.value]=(cnt[c.value]||0)+1;}));
+  return h.findIndex(c=>cnt[c.value]%2===1);
+}
 function cpuDraw(){
-  if(gameOver||isHuman(turn))return;
+  if(gameOver||isHuman(turn)||phase!=='cpudraw')return;
   const n=(hands[victim]||[]).length;
   if(!n)return;
-  let i;
-  if(difficulty!=='easy'&&jokerTrail===victim){
-    // Avoid the center position (a rough heuristic for where the odd card ends up)
-    const avoidProb=difficulty==='medium'?0.5:0.8;
-    if(Math.random()<avoidProb){
-      const mid=Math.floor(n/2);
-      const opts=Array.from({length:n},(_,k)=>k).filter(k=>k!==mid);
-      i=opts.length?opts[Math.floor(Math.random()*opts.length)]:Math.floor(Math.random()*n);
-    }else{i=Math.floor(Math.random()*n);}
-  }else{i=Math.floor(Math.random()*n);}
+  let i=Math.floor(Math.random()*n);
+  // Difficulty: how a CPU treats the bad card when it draws from a human.
+  // Easy CPUs tend to take it off you; Hard CPUs tend to dodge it; Normal is pure luck.
+  if(isHuman(victim)){
+    const b=badIdx(hands[victim]);
+    if(b>=0){
+      if(difficulty==='easy'&&i!==b&&Math.random()<0.3)i=b;
+      else if(difficulty==='hard'&&i===b&&n>1&&Math.random()<0.6)i=(b+1+Math.floor(Math.random()*(n-1)))%n;
+    }
+  }
   takeCard(turn,victim,i);
 }
 function takeCard(drawer,from,idx){
   if(!(hands[from]&&hands[from][idx]))return;
+  phase='drawing'; // blocks double taps while the drawn card is shown
   const card=hands[from].splice(idx,1)[0];
   SND.sfx.draw&&SND.sfx.draw();
   const dz=$('drawzone');dz.innerHTML='';
   const lbl=document.createElement('div');lbl.className='draw-lbl';
   lbl.textContent=playerLabel(drawer)+t('drew');dz.appendChild(lbl);
-  const flashEl=C.cardEl(card,true);
+  // Only show the card's face to someone who is allowed to know it.
+  const showFace=drawer===myIdx||from===myIdx;
+  const flashEl=C.cardEl(card,showFace);
   flashEl.classList.add('glow-gold');
   flashEl.style.setProperty('--cw','56px');flashEl.style.setProperty('--ch','80px');
   dz.appendChild(flashEl);
-  setTimeout(()=>{
+  later(()=>{
     hands[drawer].push(card);
     const match=hands[drawer].find(c=>c.value===card.value&&c.id!==card.id);
-    const afterPair=()=>{
-      C.shuffle(hands[drawer]);
-      phase='turn';victim=-1;
-      if(gameMode==='online')pushOnline();
-      else{render();checkSafe();if(gameOver)return;turn=nextActive(turn);render();setTimeout(startTurn,650);}
-    };
+    lastAct={d:drawer,f:from,pair:!!match};
+    const afterPair=()=>finishDraw(drawer);
     if(match){
       hands[drawer].splice(hands[drawer].indexOf(match),1);hands[drawer].splice(hands[drawer].indexOf(card),1);
       if(drawer===myIdx)SND.sfx.pointWin&&SND.sfx.pointWin();else SND.sfx.discard&&SND.sfx.discard();
-      C.showOverlay(t('pair'),[card,match],'#7dffb0',1400,afterPair);
-    }else{jokerTrail=drawer;afterPair();}
-  },650);
+      if(spd()<1)afterPair();
+      else{const g=gen;C.showOverlay(t('pair'),[card,match],'#7dffb0',1400,()=>{if(g===gen)afterPair();});}
+    }else afterPair();
+  },650*spd());
 }
-function checkSafe(){
-  let changed=false;
+function finishDraw(drawer){
+  if(phase!=='drawing')return;
+  C.shuffle(hands[drawer]);
+  phase='turn';victim=-1;
+  const over=markSafe();
+  if(!over)turn=nextActive(turn);
+  if(gameMode==='online')pushOnline();
+  if(over){endGame();return;}
+  render();later(startTurn,650*spd());
+}
+// Moves empty-handed players to safeOrder. Returns true when the game is decided.
+function markSafe(){
   for(let p=0;p<np;p++){
-    if((hands[p]||[]).length===0&&!safeOrder.includes(p)){safeOrder.push(p);changed=true;
-      if(p===myIdx)SND.sfx.win&&SND.sfx.win();}
+    if((hands[p]||[]).length===0&&!safeOrder.includes(p)){safeOrder.push(p);
+      if(p===myIdx&&gameMode!=='local2p')SND.sfx.win&&SND.sfx.win();}
   }
   const active=[];for(let p=0;p<np;p++)if(!safeOrder.includes(p))active.push(p);
-  if(active.length<=1){if(active.length===1)safeOrder.push(active[0]);endGame();return true;}
-  if(changed)render();
+  if(active.length<=1){if(active.length===1)safeOrder.push(active[0]);gameOver=true;return true;}
+  return false;
+}
+function checkSafe(){
+  if(markSafe()){endGame();return true;}
+  render();
   return false;
 }
 function endGame(){
-  gameOver=true;SND.stopBGM&&SND.stopBGM();
-  if(gameMode==='online'){NETPLAY.stopPoll();if(sbar)sbar.remove();}
+  gameOver=true;victim=-1;phase='turn';SND.stopBGM&&SND.stopBGM();
   const loser=safeOrder[safeOrder.length-1];
   if(!trackSent&&gameMode!=='local2p'&&window.TRACK&&TRACK.result){
     trackSent=true;
     TRACK.result(loser===myIdx?'loss':'win');
   }
-  const m=$('winmsg');
-  if(loser===myIdx){m.textContent='😱 '+t('youlose');m.style.color='#ff9090';SND.sfx.lose&&SND.sfx.lose();}
-  else{m.textContent='🎉 '+t('youwin');m.style.color='#7dffb0';SND.sfx.win&&SND.sfx.win();}
-  $('ranklist').textContent=safeOrder.map((p,i)=>`${i<safeOrder.length-1?'✅':'💀'} ${playerLabel(p)}`).join('   ');
-  victim=-1;phase='turn';
-  if(gameMode==='online')pushOnline();
-  render();
+  if(gameMode==='local2p'||loser!==myIdx){SND.sfx.win&&SND.sfx.win();}else{SND.sfx.lose&&SND.sfx.lose();}
+  render();updateBtns();
 }
 
-// Online
-function getState(){return{hands,turn,safeOrder,gameOver,phase,victim,seq:++onlineSeq};}
-async function pushOnline(){
-  try{await NETPLAY.pushState(roomId,getState());}catch(e){console.error(e);}
-  // After push, advance turn locally only if host
-  if(!gameOver&&onlineRole==='host'){
-    render();checkSafe();if(gameOver)return;
-    turn=nextActive(turn);render();setTimeout(startTurn,650);
-  }
+// Online: whoever acts (the human whose turn it is, or the host for CPU turns) pushes the whole
+// state with an increasing seq; the other side applies anything newer. The host deals rematches.
+function getState(){return{hands,turn,safeOrder,gameOver,phase,victim,np,joker:jokerMode,round,last:lastAct,seq:++onlineSeq};}
+let pushQ=Promise.resolve();
+function pushOnline(extra){
+  const id=roomId,st=JSON.parse(JSON.stringify(Object.assign(getState(),extra||{})));
+  pushQ=pushQ.then(async()=>{
+    for(let a=0;a<3;a++){
+      try{await NETPLAY.pushState(id,st);return;}catch(e){console.warn('oldmaid push',e);await new Promise(r=>setTimeout(r,800));}
+    }
+  });
+  return pushQ;
 }
 function onPoll(room){
-  if(!room.state||room.state.seq<=onlineSeq)return;
-  onlineSeq=room.state.seq;
-  applyState(room.state);
-  if(room.state.gameOver){endGame();return;}
-  render();
-  // If it's now my turn, enable interaction
-  if(turn===myIdx&&!gameOver){startTurn();}
+  const s=room.state;if(!s||gameMode!=='online')return;
+  if(s.left!=null&&s.left!==myIdx){opponentLeft();return;}
+  const sr=s.round||0;
+  if(sr<round){
+    // A push from an older round overwrote our new deal (host): push the current state again.
+    if(onlineRole==='host'&&!s.left)pushOnline();
+    return;
+  }
+  if(!(sr>round||s.seq>onlineSeq))return;
+  const newRound=sr!==round;
+  gen++;closeHandoffs();
+  onlineSeq=s.seq;
+  applyState(s);
+  if(newRound){resetResult();SND.startBGM&&SND.startBGM('game');}
+  updateBtns();
+  if(gameOver){endGame();return;}
+  startTurn();
+}
+function startOnline(role,id,st){
+  gen++;closeHandoffs();
+  gameMode='online';onlineRole=role;roomId=id;myIdx=role==='guest'?1:0;
+  applyState(st);onlineSeq=st.seq||0;resetResult();
+  if(sbar)sbar.remove();sbar=NETPLAY.statusBar(lang);sbar.online(role);
+  NETPLAY.startPoll(roomId,1200,onPoll,{onGone:opponentLeft});
+  relabel();
+  if(gameOver){endGame();return;}
+  later(startTurn,500);
+}
+function stopOnline(){
+  NETPLAY.stopPoll();if(sbar){sbar.remove();sbar=null;}
+  gameMode='solo';onlineRole=null;roomId=null;
+}
+// Tell the opponent we left (once: stopOnline clears roomId). Sent directly with keepalive instead of
+// the queued pushState so it is not stuck behind pending writes and survives navigation/tab close.
+// The receiver checks state.left before its seq check; the room is also deleted, so even if a move
+// of theirs overwrites the marker, their poll's onGone ends the game with the same message.
+function sendLeft(){
+  const id=roomId,S=window.ARCADE_SB;if(!id||!S)return;
+  const st=JSON.parse(JSON.stringify(Object.assign(getState(),{left:myIdx})));
+  const h={apikey:S.key,Authorization:'Bearer '+S.key,'Content-Type':'application/json',Prefer:'return=minimal'};
+  const u=S.url+'/rest/v1/rooms?id=eq.'+encodeURIComponent(id);
+  try{fetch(u,{method:'PATCH',headers:h,keepalive:true,body:JSON.stringify({state:st,updated_at:new Date().toISOString()})}).catch(()=>{});}catch(e){}
+  try{fetch(u,{method:'DELETE',headers:h,keepalive:true}).catch(()=>{});}catch(e){}
+}
+function leaveOnline(){
+  sendLeft();
+  stopOnline();setup();
+}
+// "← ARCADE" (nav.js) and closing/navigating away: notify the opponent while the page is still alive.
+let leftByNav=false;
+function leaveByNav(){if(gameMode==='online'&&roomId){sendLeft();stopOnline();leftByNav=true;}}
+window.addEventListener('arcade:leave',leaveByNav);
+window.addEventListener('pagehide',leaveByNav);
+window.addEventListener('pageshow',e=>{if(e.persisted&&leftByNav){leftByNav=false;setup();}});
+function opponentLeft(){
+  if(gameMode!=='online')return;
+  const id=roomId;stopOnline();
+  if(id)NETPLAY.deleteRoom(id);
+  if(window.GAMEKIT)GAMEKIT.toast(t('oppLeft'),3500);
+  setup();
+}
+function hostRematch(){
+  gen++;
+  const st=computeInitState(prefNp(),prefJoker());
+  st.round=round+1;
+  applyState(st);resetResult();
+  pushOnline();
+  SND.startBGM&&SND.startBGM('game');
+  relabel();
+  later(startTurn,500);
 }
 
+// ── Settings / mode UI ─────────────────────────────────────────────────────
+let l2btn,onbtn,modeBtn,picker,diffBtns=[],ruleLbl,plLbl,diffLbl,ruleNext,npNext;
+const DIFFS=[['easy','easy'],['medium','normal'],['hard','hard']]; // [value, label key]
+function onlineSettingNote(){
+  if(gameMode!=='online')return false;
+  if(window.GAMEKIT)GAMEKIT.toast(onlineRole==='host'?t('applyNext'):t('hostDecides'));
+  return true;
+}
 function initUI(){
-  const area=document.querySelector('.controls');
-  const np_div=document.createElement('div');
-  np_div.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:10px;';
-  np_div.appendChild(NETPLAY.playerCountPicker({min:2,max:6,current:np,lang,onChange:n=>{
-    if(gameMode==='online')return;
-    np=n;localStorage.setItem('oldmaid_np',n);setup();
-  }}));
-  const modeRow=document.createElement('div');modeRow.style.cssText='display:flex;gap:8px;';
-  const l2btn=document.createElement('button');
+  const area=$('settings');
+  const r1=document.createElement('div');r1.className='set-row';
+  ruleLbl=document.createElement('span');ruleLbl.className='set-lbl';
+  modeBtn=document.createElement('button');modeBtn.className='sbtn on';modeBtn.id='modebtn';
+  modeBtn.onclick=()=>{
+    localStorage.setItem('oldmaid_joker',prefJoker()?'0':'1');SND.sfx.click&&SND.sfx.click();
+    if(!onlineSettingNote())setup();else relabel();
+  };
+  ruleNext=document.createElement('span');ruleNext.className='set-lbl';ruleNext.id='rulenext';
+  r1.append(ruleLbl,modeBtn,ruleNext);
+  const r2=document.createElement('div');r2.className='set-row';
+  plLbl=document.createElement('span');plLbl.className='set-lbl';
+  picker=NETPLAY.playerCountPicker({min:2,max:6,current:prefNp(),lang,onChange:n=>{
+    localStorage.setItem('oldmaid_np',n);
+    if(!onlineSettingNote())setup();else updateBtns();
+  }});
+  npNext=document.createElement('span');npNext.className='set-lbl';npNext.id='npnext';
+  r2.append(plLbl,picker,npNext);
+  const r3=document.createElement('div');r3.className='set-row';
+  diffLbl=document.createElement('span');diffLbl.className='set-lbl';r3.appendChild(diffLbl);
+  diffBtns=DIFFS.map(([d])=>{
+    const b=document.createElement('button');b.className='sbtn';b.dataset.diff=d;
+    b.onclick=()=>{difficulty=d;localStorage.setItem('oldmaid_diff',d);updateBtns();};
+    r3.appendChild(b);return b;
+  });
+  const r4=document.createElement('div');r4.className='set-row';
+  l2btn=document.createElement('button');l2btn.id='l2btn';
   l2btn.style.cssText='background:#7c3aed;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:.82rem;cursor:pointer;font-weight:bold;';
-  const onbtn=document.createElement('button');
+  onbtn=document.createElement('button');onbtn.id='onbtn';
   onbtn.style.cssText='background:#10b981;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:.82rem;cursor:pointer;font-weight:bold;';
-  function updateBtns(){
-    l2btn.textContent=t('local2p');onbtn.textContent=t('online');
-    l2btn.style.opacity=gameMode==='local2p'?'1':'.55';
-    onbtn.style.opacity=gameMode==='online'?'1':'.55';
-  }
   l2btn.onclick=()=>{
-    if(gameMode==='online'){NETPLAY.stopPoll();if(sbar){sbar.remove();sbar=null;}onlineRole=null;roomId=null;}
-    gameMode=gameMode==='local2p'?'solo':'local2p';myIdx=0;setup();updateBtns();
+    if(gameMode==='online')leaveOnline();
+    gameMode=gameMode==='local2p'?'solo':'local2p';setup();
   };
   onbtn.onclick=()=>{
+    if(gameMode==='online')return;
     NETPLAY.showLobby({
-      game:'oldmaid',lang,initState:()=>computeInitState(),
-      onHost:(id,room)=>{roomId=id;onlineRole='host';myIdx=0;gameMode='online';applyState(room.state);onlineSeq=room.state.seq;if(sbar)sbar.remove();sbar=NETPLAY.statusBar(lang);sbar.online('host');$('winmsg').textContent='';$('ranklist').textContent='';trackSent=false;render();if(checkSafe())return;setTimeout(startTurn,500);NETPLAY.startPoll(roomId,1500,onPoll);updateBtns();},
-      onJoin:(room,tok)=>{roomId=room.id;onlineRole='guest';myIdx=1;gameMode='online';applyState(room.state);onlineSeq=room.state.seq;if(sbar)sbar.remove();sbar=NETPLAY.statusBar(lang);sbar.online('guest');$('winmsg').textContent='';$('ranklist').textContent='';trackSent=false;render();NETPLAY.startPoll(roomId,1500,onPoll);updateBtns();},
+      game:'oldmaid',lang,initState:()=>computeInitState(prefNp(),prefJoker()),
+      onHost:(id,room)=>startOnline('host',id,room.state),
+      onJoin:(room,tok)=>startOnline('guest',room.id,room.state),
       onCancel:()=>{}
     });
   };
-  modeRow.appendChild(l2btn);modeRow.appendChild(onbtn);
-  np_div.appendChild(modeRow);
-  area.parentNode.insertBefore(np_div,area.nextSibling);
+  r4.append(l2btn,onbtn);
+  area.append(r1,r2,r3,r4);
+}
+function updateBtns(){
+  if(!l2btn)return;
+  l2btn.textContent=t('local2p');onbtn.textContent=t('online');
+  l2btn.style.opacity=gameMode==='local2p'?'1':'.55';
+  onbtn.style.opacity=gameMode==='online'?'1':'.55';
+  onbtn.disabled=gameMode==='online';
+  ruleLbl.textContent=t('rule')+':';plLbl.textContent=t('players')+':';diffLbl.textContent=t('diff')+':';
+  const onl=gameMode==='online',guest=onl&&onlineRole==='guest';
+  // Online: show the rule/player count actually in play; the host's pending choice is shown as "next".
+  const curJ=onl?jokerMode:prefJoker();
+  modeBtn.textContent=curJ?t('modeJoker'):t('modeOdd');
+  modeBtn.disabled=guest;modeBtn.style.opacity=guest?'.6':'';
+  if(picker){picker.style.pointerEvents=guest?'none':'';picker.style.opacity=guest?'.6':'';}
+  const hostNext=onl&&onlineRole==='host';
+  ruleNext.textContent=hostNext&&prefJoker()!==jokerMode?'→ '+t('nextLbl')+': '+(prefJoker()?t('modeJoker'):t('modeOdd')):'';
+  npNext.textContent=hostNext&&prefNp()!==np?'→ '+t('nextLbl')+': '+prefNp()+'P':'';
+  diffBtns.forEach((b,i)=>{b.textContent=t(DIFFS[i][1]);b.classList.toggle('on',DIFFS[i][0]===difficulty);});
+  if(picker){const want=gameMode==='online'?np:prefNp();
+    picker.querySelectorAll('.np-pcount').forEach(x=>x.classList.toggle('sel',x.textContent===want+'P'));}
+  const nb=$('newbtn'),lb=$('leavebtn');
+  if(gameMode==='online'&&onlineRole==='guest'){nb.textContent=t('waitHost');nb.disabled=true;nb.style.display=gameOver?'':'none';}
+  else if(gameMode==='online'){nb.disabled=false;nb.style.display=gameOver?'':'none';nb.textContent=t('rematch');}
+  else{nb.disabled=false;nb.style.display='';nb.textContent=gameOver?t('rematch'):t('newgame');}
+  lb.textContent=t('leave');lb.style.display=gameMode==='online'?'':'none';
+}
+// Re-render every visible text in the current language.
+function relabel(){
+  document.documentElement.lang=lang;
+  $('backbtn').textContent=t('back');
+  if(sbar&&gameMode==='online'){sbar.remove();sbar=NETPLAY.statusBar(lang);sbar.online(onlineRole);}
   updateBtns();
+  if(hands)render();
 }
 
 $('newbtn').onclick=()=>{
-  if(gameMode==='online'){NETPLAY.stopPoll();if(sbar){sbar.remove();sbar=null;}gameMode='solo';onlineRole=null;roomId=null;}
-  SND.startBGM&&SND.startBGM('game');setup();
+  SND.startBGM&&SND.startBGM('game');
+  if(gameMode==='online'){if(onlineRole==='host'&&gameOver)hostRematch();return;}
+  setup();
 };
-$('modebtn').onclick=()=>{jokerMode=!jokerMode;localStorage.setItem('oldmaid_joker',jokerMode?'1':'0');SND.sfx.click&&SND.sfx.click();setup();};
+$('leavebtn').onclick=()=>{if(gameMode==='online')leaveOnline();};
 
-setup();initUI();
-// Difficulty row
-(()=>{
-  const diffRow=document.createElement('div');
-  diffRow.style.cssText='margin-top:6px;display:flex;gap:6px;align-items:center;justify-content:center;';
-  const diffLbl=document.createElement('span');diffLbl.style.cssText='font-size:.78rem;color:#aaa;margin-right:4px;';diffLbl.textContent=t('diff')+':';
-  diffRow.appendChild(diffLbl);
-  const DIFFS=[['easy','easy'],['medium','normal'],['hard','hard']]; // [value, label key]
-  DIFFS.forEach(([d,lab])=>{
-    const b=document.createElement('button');
-    b.style.cssText=`font-size:.75rem;font-weight:bold;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;color:#fff;background:${d===difficulty?'#7c3aed':'#374151'};`;
-    b.textContent=t(lab);
-    b.onclick=()=>{
-      difficulty=d;localStorage.setItem('oldmaid_diff',d);
-      diffRow.querySelectorAll('button').forEach((x,i)=>{x.style.background=DIFFS[i][0]===difficulty?'#7c3aed':'#374151';});
-    };
-    diffRow.appendChild(b);
+initUI();setup();
+if(window.GAMEKIT){
+  GAMEKIT.langButton(l=>{lang=l;relabel();
+    // Re-open an open handoff overlay so its text follows the new language.
+    if(handoffPending&&handoffWho>=0&&gameMode==='local2p')showHandoffFor(handoffWho);
   });
-  document.querySelector('.controls').insertAdjacentElement('afterend',diffRow);
-})();
+  GAMEKIT.help({
+    ja:'<h3>遊び方</h3><ol><li>カードを全員に配り、同じ数字の2枚組（ペア）は最初に捨てます。</li>'+
+      '<li>自分の番になったら、次の人の手札（裏向き）から1枚タップして引きます。</li>'+
+      '<li>引いたカードで手札にペアができたら捨てます。</li>'+
+      '<li>手札がなくなったら「あがり」。最後までカードが残った人の負けです。</li></ol>'+
+      '<h3>ルール</h3><ul><li><b>ババ抜き</b>：ジョーカー1枚入り。ジョーカーはペアになりません。</li>'+
+      '<li><b>ジジ抜き</b>：ジョーカーなし。山札から1枚を伏せて抜くので、どれがペアにならないか最後までわかりません。</li></ul>'+
+      '<h3>モード</h3><ul><li><b>ソロ</b>：CPUと対戦（2〜6人）。難易度はCPUがあなたからババ（ペアにならない札）を引く確率に影響します（弱：引きやすい／強：避けやすい）。</li>'+
+      '<li><b>ローカル2P</b>：1台で交代しながらP1・P2が遊びます（残りはCPU）。</li>'+
+      '<li><b>オンライン</b>：ルームを作ってコードを相手に伝えます。人数とルールはホストの設定。再戦はホストが「もう一度遊ぶ」を押します。</li></ul>',
+    en:'<h3>How to play</h3><ol><li>All cards are dealt; everyone first discards pairs (two cards of the same rank).</li>'+
+      '<li>On your turn, tap one face-down card from the next player\'s hand to draw it.</li>'+
+      '<li>If it makes a pair with a card in your hand, the pair is discarded.</li>'+
+      '<li>Empty your hand and you are safe. The last player left holding a card loses.</li></ol>'+
+      '<h3>Rules</h3><ul><li><b>Joker Mode</b>: one Joker is added. It never pairs.</li>'+
+      '<li><b>Odd-Out</b> (Jiji-nuki): no Joker; one random card is removed face-down, so nobody knows which rank cannot pair.</li></ul>'+
+      '<h3>Modes</h3><ul><li><b>Solo</b>: play against CPUs (2-6 players). Difficulty changes how often a CPU draws the unpairable card from you (Easy: often, Hard: rarely).</li>'+
+      '<li><b>Local 2P</b>: P1 and P2 pass one device (other seats are CPUs).</li>'+
+      '<li><b>Online</b>: create a room and share the code. The host\'s player count and rule are used; the host starts a rematch with "Play Again".</li></ul>'
+  });
+  GAMEKIT.rating('oldmaid',{mount:'#rating-slot'});
+}
 if(typeof SND!=='undefined'){SND.createBtn(document.body);SND.startBGM('game');}
 </script>
 <script src="../../nav.js"></script>
