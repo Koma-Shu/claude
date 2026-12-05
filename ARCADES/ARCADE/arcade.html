@@ -159,6 +159,7 @@
     <button class="cat-btn" data-cat="board">ボード</button>
     <button class="cat-btn" data-cat="card">カード</button>
     <button class="cat-btn" data-cat="action">アクション</button>
+    <button class="cat-btn" data-cat="cpu">VS CPU</button>
     <button class="cat-btn" data-cat="local">ローカル2P</button>
     <button class="cat-btn" data-cat="online">オンライン</button>
   </div>
@@ -851,7 +852,7 @@ const GAME_META = {
   chess:{cat:'board',cpu:true,local:true,online:true}, shogi:{cat:'board',cpu:true,local:true,online:true},
   mahjong:{cat:'board',cpu:true,online:true}, connect4:{cat:'board',cpu:true,local:true,online:true},
   mancala:{cat:'board',cpu:true,local:true,online:true}, yacht:{cat:'board',cpu:true,local:true,online:true},
-  blackjack:{cat:'card'}, poker:{cat:'card',cpu:true,local:true,online:true},
+  blackjack:{cat:'card',cpu:true}, poker:{cat:'card',cpu:true,local:true,online:true},
   daifugo:{cat:'card',cpu:true,local:true,online:true}, sevens:{cat:'card',cpu:true,local:true,online:true},
   memory:{cat:'card',cpu:true,local:true,online:true}, oldmaid:{cat:'card',cpu:true,local:true,online:true},
 };
@@ -886,6 +887,7 @@ function sortAndFilter() {
       || (currentCat === 'fav' && favs.has(g))
       || (currentCat === 'online' && meta.online)
       || (currentCat === 'local' && meta.local)
+      || (currentCat === 'cpu' && meta.cpu)
       || meta.cat === currentCat;
     const vis = catOk && (!q || name.includes(q) || desc.includes(q) || g.includes(q));
     c.style.display = vis ? '' : 'none';
@@ -920,8 +922,8 @@ function updateSortLabels() {
     if (lbls[lang]?.[k]) btn.textContent = lbls[lang][k];
   });
   const clbls = {
-    ja: { all:'ALL', fav:'★ お気に入り', board:'ボード', card:'カード', action:'アクション', local:'ローカル2P', online:'オンライン' },
-    en: { all:'ALL', fav:'★ Favorites', board:'Board', card:'Card', action:'Action', local:'Local 2P', online:'Online' }
+    ja: { all:'ALL', fav:'★ お気に入り', board:'ボード', card:'カード', action:'アクション', cpu:'VS CPU', local:'ローカル2P', online:'オンライン' },
+    en: { all:'ALL', fav:'★ Favorites', board:'Board', card:'Card', action:'Action', cpu:'VS CPU', local:'Local 2P', online:'Online' }
   };
   document.querySelectorAll('.cat-btn').forEach(btn => {
     const k = btn.dataset.cat;

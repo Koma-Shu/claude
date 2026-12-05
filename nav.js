@@ -3,7 +3,11 @@
    regardless of how that game laid out its own button. It hides each game's
    bespoke back control (anchor, #back-btn, #backbtn, .back button, or a
    dynamically-created "戻る" button) and injects one standardized button.
-   Include this once, just before </body>, on every game page. */
+   Include this once, just before </body>, on every game page.
+   Clicking the link dispatches a cancelable CustomEvent 'arcade:leave' on window first, so an
+   online game can tell its opponent it left (the page's own hidden back handler no longer runs).
+   If a listener calls preventDefault() the navigation is cancelled (e.g. to ask "leave the game?"
+   first); the page then navigates itself with location.href = e.detail.href. */
 (function () {
   'use strict';
   var TARGET = 'arcade.html', LABEL = '← ARCADE';
@@ -25,6 +29,14 @@
     if (document.getElementById('arc-back')) return;
     var a = document.createElement('a');
     a.id = 'arc-back'; a.href = TARGET; a.textContent = LABEL;
+    a.addEventListener('click', function (e) {
+      var ev;
+      try {
+        ev = new CustomEvent('arcade:leave', { cancelable: true, detail: { href: a.href } });
+      } catch (_) { return; }
+      try { if (!window.dispatchEvent(ev)) e.preventDefault(); }
+      catch (err) { if (window.console) console.error('arcade:leave', err); }
+    });
     (document.body || document.documentElement).appendChild(a);
   }
 

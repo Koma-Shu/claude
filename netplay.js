@@ -37,6 +37,21 @@
        This also happens automatically whenever <html lang> changes (GAMEKIT.setLang, the
        GAMEKIT lang button and GAMEKIT.refreshLang all set it) or a GAMEKIT onLangChange fires.
      NETPLAY.version -> '1.1.0'
+
+   Notes for game pages
+     - showHandoff(name,...): a plain-string name is shown in the language it was written in and is
+       NOT re-localized (avoids mixed text like "プレイヤー2's turn"); pass name as {ja,en} if the page
+       has a live language toggle. The hint line always follows the language unless the page
+       overwrote its text itself.
+     - startPoll skips ticks while the tab is hidden (it polls once as soon as the tab is visible
+       again). A page that overwrites a finished game's state (e.g. a host-driven rematch) should
+       carry the previous result in the new state, because a backgrounded opponent can miss the
+       intermediate gameOver state entirely.
+     - The stale notice only covers "my write handed the turn over and nothing came back". A peer
+       that leaves should either deleteRoom() (the other side then gets onGone / "room closed") or
+       push an explicit flag the game understands. nav.js fires a cancelable 'arcade:leave' event
+       on window when its "← ARCADE" link is clicked, and 'pagehide' fires on any navigation, so a
+       page can notify its opponent from either.
 */
 (function(w){'use strict';
 
