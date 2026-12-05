@@ -132,7 +132,8 @@
   html.layer,html.layer body{overflow:hidden;overscroll-behavior:none;}
   #viewer{position:fixed;inset:0;z-index:10;background:#fff;display:none;}
   #viewer.show{display:block;}
-  #frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;}
+  /* 画面上端（時計・電池の帯）の下から表示する。上端の帯はページの背景色で塗る（読み込み後にシムから受け取る） */
+  #frame{position:absolute;left:0;right:0;top:env(safe-area-inset-top);width:100%;height:calc(100% - env(safe-area-inset-top));border:0;background:#fff;}
   #vbar{position:fixed;z-index:11;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:6px;
     background:rgba(15,23,42,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-radius:999px;padding:5px;
     transition:opacity .2s;touch-action:none;}
@@ -1582,6 +1583,8 @@ try{if(blocked('sessionStorage'))Object.defineProperty(window,'sessionStorage',{
 function restore(){if(P0>0&&!moved)window.scrollTo(0,P0);}
 ['touchstart','wheel','keydown'].forEach(function(n){window.addEventListener(n,function(){moved=true;},{passive:true,once:true});});
 document.addEventListener('DOMContentLoaded',restore);window.addEventListener('load',function(){restore();setTimeout(restore,400);});
+function bg(){try{var c=function(e){return e&&getComputedStyle(e).backgroundColor;},t=function(v){return !v||v==='transparent'||v.replace(/ /g,'').slice(-3)===',0)';},v=c(document.body);if(t(v))v=c(document.documentElement);parent.postMessage({hv:T,bg:t(v)?'#fff':v},'*');}catch(e){}}
+document.addEventListener('DOMContentLoaded',bg);window.addEventListener('load',bg);
 var sp=null;window.addEventListener('scroll',function(){clearTimeout(sp);sp=setTimeout(function(){parent.postMessage({hv:T,pos:Math.round(window.scrollY)},'*');},300);},{passive:true});
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a||e.defaultPrevented)return;var id=decodeURIComponent(a.getAttribute('href').slice(1)),t=id?document.getElementById(id)||document.getElementsByName(id)[0]:document.body;if(!t)return;e.preventDefault();t.scrollIntoView({behavior:'smooth',block:'start'});});
 })();<\/script>`;
@@ -1601,7 +1604,7 @@ let layerY = 0;
 function syncLayer(){
   const on = !!(current || ed), el = document.documentElement;
   if (on === el.classList.contains('layer')) return;
-  if (on){ layerY = scrollY; el.classList.add('layer'); }
+  if (on){ layerY = scrollY; ssSet('hv.listY', String(Math.round(layerY))); el.classList.add('layer'); }
   else { el.classList.remove('layer'); const y = layerY; scrollTo(0, y); requestAnimationFrame(() => scrollTo(0, y)); }
 }
 function mountFrame(html){
@@ -1619,6 +1622,7 @@ async function openViewer(id, fromHistory){
   }
   current = f;
   token = uid() + uid();
+  $('viewer').style.background = '';
   mountFrame(withShim(f.html, shimFor(f)));
   $('viewer').classList.add('show');
   syncLayer();
@@ -1642,6 +1646,7 @@ window.addEventListener('message', e => {
   if (!current || e.source !== $('frame').contentWindow) return;
   const d = e.data;
   if (!d || d.hv !== token) return;
+  if (typeof d.bg === 'string'){ if (/^(#fff|rgba?\([\d.,\s%]+\))$/.test(d.bg)) $('viewer').style.background = d.bg; return; }
   if (typeof d.pos === 'number'){ lsSet('hv.pos.' + current.id, String(d.pos)); return; }   // 読んでいた位置（この端末だけに保存）
   if (typeof d.kv !== 'object') return;
   current.kv = d.kv; saveFile(current, { quiet: true });
@@ -1675,7 +1680,7 @@ const standalone = navigator.standalone || matchMedia('(display-mode: standalone
 let sw = null;
 function resetSwipe(){ sw = null; $('list').classList.remove('swiping'); $('list').style.transform = ''; }
 document.addEventListener('touchstart', e => {
-  if (current || drag.active || $('sheet').classList.contains('show') || e.touches.length !== 1 || !cwd || flatMode()) return;
+  if (current || ed || drag.active || $('sheet').classList.contains('show') || e.touches.length !== 1 || !cwd || flatMode()) return;
   const pt = e.touches[0];
   if (!standalone && pt.clientX < 24) return;   // ブラウザの端スワイプ（標準の「戻る」）に任せる
   sw = { x: pt.clientX, y: pt.clientY, on: false };
@@ -2179,13 +2184,13 @@ addEventListener('drop', e => {
   const m = location.hash.match(/^#view=(.+)$/), fo = location.hash.match(/^#folder=(.+)$/);
   if (m && !unlocked && files.some(f => f.id === m[1] && !f.deleted && !fileVisible(f))) ssSet('hv.resume', m[1]);   // 解除後に再表示
   const listY = +ssGet('hv.listY') || 0;
-  if (m && files.some(f => f.id === m[1] && fileVisible(f))) openViewer(m[1], true);
+  if (m && files.some(f => f.id === m[1] && fileVisible(f))){ if (listY) scrollTo(0, listY); openViewer(m[1], true); }   // 戻ったときの一覧の位置を先に合わせておく
   else if (fo && folderById(fo[1]) && folderVisible(folderById(fo[1]))){ cwd = fo[1]; history.replaceState({ folder: cwd }, '', location.hash); render(); }
   else if (m || fo) history.replaceState({ folder: null }, '', location.pathname);
   else history.replaceState({ folder: null }, '', location.pathname);
   if (listY) requestAnimationFrame(() => scrollTo(0, listY));
   let ly = null;
-  addEventListener('scroll', () => { if (current || ed || document.documentElement.classList.contains('layer')) return; clearTimeout(ly); ly = setTimeout(() => ssSet('hv.listY', String(Math.round(scrollY))), 300); }, { passive: true });
+  addEventListener('scroll', () => { if (current || ed || document.documentElement.classList.contains('layer')) return; clearTimeout(ly); ly = setTimeout(() => { if (!document.documentElement.classList.contains('layer')) ssSet('hv.listY', String(Math.round(scrollY))); }, 300); }, { passive: true });
   scheduleSync(200);
 })();
 
