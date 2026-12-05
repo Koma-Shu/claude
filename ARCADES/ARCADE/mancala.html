@@ -470,6 +470,17 @@ function applyState(st){
   updateSbar();refreshBar();
 }
 
+// The opponent left (left marker / closed status) or the room vanished: end the online
+// game here. No TRACK for an abandoned game (neither side records one).
+function onOppLeft(del){
+  if(gameMode!=='online'||oppLeft)return;
+  oppLeft=true;
+  NETPLAY.stopPoll();
+  GAMEKIT.toast(t('oppLeft'),3500);
+  if(del&&roomId)NETPLAY.deleteRoom(roomId);
+  updateSbar();refreshBar();
+}
+
 function onPoll(room){
   if(gameMode!=='online'||!roomId)return;
   const st=room.state;
@@ -477,13 +488,10 @@ function onPoll(room){
   if(typeof st.seq==='number'&&st.seq>serverSeq)serverSeq=st.seq;
   // A leave notice wins over everything else, whatever its seq (the leaver may not
   // have seen our latest move yet) and even mid-animation.
-  if(st.left!=null&&st.left!==myIdx&&!oppLeft){
+  // status 'closed' is set alongside it and survives a racing pushState (state only).
+  if(((st.left!=null&&st.left!==myIdx)||room.status==='closed')&&!oppLeft){
     if(typeof st.seq==='number')onlineSeq=Math.max(onlineSeq,st.seq);
-    oppLeft=true;
-    NETPLAY.stopPoll();
-    GAMEKIT.toast(t('oppLeft'),3500);
-    NETPLAY.deleteRoom(roomId);
-    updateSbar();refreshBar();
+    onOppLeft(true);
     return;
   }
   if(!(st.seq>onlineSeq))return;
@@ -902,13 +910,33 @@ async function sendLeave(id,who,knownSeq){
   }
 }
 
+// Raw PATCH of the room row (keepalive, no abort signal, so it survives navigation).
+// body.status 'closed' is never overwritten by the opponent's pushState (state only).
+function patchRoom(id,body){
+  try{
+    const SB=window.ARCADE_SB;
+    return fetch(SB.url+'/rest/v1/rooms?id=eq.'+encodeURIComponent(id),{method:'PATCH',keepalive:true,
+      headers:{'apikey':SB.key,'Authorization':'Bearer '+SB.key,'Content-Type':'application/json','Prefer':'return=minimal'},
+      body:JSON.stringify(Object.assign({updated_at:new Date().toISOString()},body))}).catch(()=>{});
+  }catch(e){return Promise.resolve();}
+}
+
+// Tell the opponent we left (once per room). Returns a promise for the writes.
+let leftSent=null;
+function notifyLeave(){
+  const id=roomId;
+  if(gameMode!=='online'||!id||oppLeft||leftSent===id)return null;
+  leftSent=id;
+  NETPLAY.stopPoll();
+  return Promise.all([patchRoom(id,{status:'closed'}),sendLeave(id,myIdx,Math.max(onlineSeq,serverSeq))]);
+}
+
 function leaveOnline(){
   const id=roomId,wasLeft=oppLeft;
   NETPLAY.stopPoll();
-  if(id&&!wasLeft){
-    // Tell the opponent; whoever is left behind deletes the room.
-    sendLeave(id,myIdx,Math.max(onlineSeq,serverSeq));
-  }else if(id){NETPLAY.deleteRoom(id);}
+  // Tell the opponent; whoever is left behind deletes the room.
+  if(id&&!wasLeft)notifyLeave();
+  else if(id){NETPLAY.deleteRoom(id);}
   if(sbar){sbar.remove();sbar=null;}
   gameMode='solo';myIdx=0;onlineRole=null;roomId=null;onlineSeq=-1;serverSeq=-1;round=0;oppLeft=false;
   scores={p1:0,p2:0};
@@ -927,10 +955,29 @@ function startOnline(id,role,room){
   if(sbar)sbar.remove();
   sbar=NETPLAY.statusBar(lang);
   updateSbar();
-  NETPLAY.startPoll(roomId,1200,onPoll);
+  NETPLAY.startPoll(roomId,1200,onPoll,{onGone:()=>onOppLeft(false)});
   refreshBar();
   SND.startBGM?.('mahjong');
 }
+
+// Leaving the page while online: nav.js "← ARCADE" (page still alive: wait up to 1.5s
+// for the leave writes, then navigate) and pagehide (tab closed / reload / back) as a
+// fallback with a single keepalive PATCH of state.left + status 'closed'.
+window.addEventListener('arcade:leave',e=>{
+  const p=notifyLeave();
+  if(!p)return;
+  e.preventDefault();
+  const href=e.detail&&e.detail.href;
+  Promise.race([p,new Promise(r=>setTimeout(r,1500))]).then(()=>{location.href=href;});
+});
+window.addEventListener('pagehide',()=>{
+  const id=roomId;
+  if(gameMode!=='online'||!id||oppLeft||leftSent===id)return;
+  leftSent=id;
+  const st={seeds:[...seeds],turn,gameOver:true,winner,round,mv:null,from:-1,
+    seq:Math.max(onlineSeq,serverSeq)+1,left:myIdx};
+  patchRoom(id,{state:st,status:'closed'});
+});
 
 function openLobby(){
   if(gameMode==='online')return;

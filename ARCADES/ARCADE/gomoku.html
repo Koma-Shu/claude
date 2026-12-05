@@ -116,7 +116,7 @@ const LANG={
       gameEnd:'ゲーム終了 — {msg}',newGame:'新しいゲーム',rematch:'再戦',
       waitRematch:'ホストの再戦開始を待っています...',rematchStart:'再戦開始！（第{n}局）あなたは{c}',
       hostRematch:'「再戦」で次の対局を開始できます（先後は交代）',
-      roomGone:'ルームが閉じられました（相手が退出）',syncFail:'通信エラー: 手を送信できませんでした',
+      roomGone:'相手が退出しました（ルーム終了）',syncFail:'通信エラー: 手を送信できませんでした',
       retry:'再送信',syncRetry:'通信エラー — 「再送信」を押してください',oppStale:'相手からの応答がありません（切断された可能性があります）',
       nextSoon:'前の対局の結果です — まもなく次の対局が始まります',
       moveN:'{n}手目',
@@ -140,7 +140,7 @@ const LANG={
       gameEnd:'Game over — {msg}',newGame:'New game',rematch:'Rematch',
       waitRematch:'Waiting for the host to start a rematch...',rematchStart:'Rematch! (game {n}) You play {c}',
       hostRematch:'Press "Rematch" to start the next game (colors swap)',
-      roomGone:'Room closed (opponent left)',syncFail:'Network error: could not send your move',
+      roomGone:'Your opponent left (room closed)',syncFail:'Network error: could not send your move',
       retry:'Retry',syncRetry:'Network error — press "Retry" to resend',oppStale:'No response from opponent (they may have disconnected)',
       nextSoon:'Result of the previous game — the next game starts shortly',
       moveN:'Move {n}',
@@ -701,13 +701,24 @@ async function sb(path,opts={}) {
   if (!r.ok&&r.status!==201) throw new Error(await r.text());
   const t=await r.text(); return t?JSON.parse(t):null;
 }
-// Closing the page removes the room (waiting or in progress), so the opponent's poll
-// sees it disappear and shows "Room closed (opponent left)" instead of waiting forever.
-window.addEventListener('pagehide',()=>{
-  if (roomId) {
-    try { fetch(`${SUPABASE_URL}/rest/v1/rooms?id=eq.${roomId}`,{method:'DELETE',keepalive:true,headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY}}); } catch(e){}
-  }
+// Leaving the page removes the room (waiting or in progress), so the opponent's poll sees it
+// disappear and shows "Your opponent left" instead of waiting forever. Sent once per room:
+// on nav.js's 'arcade:leave' (page still alive: wait up to 1.5s for the DELETE, then navigate)
+// and on 'pagehide' as the fallback (tab close / other navigation; keepalive, no abort signal).
+function sendLeave(){
+  if (!roomId) return null;
+  const id=roomId; roomId=null;
+  if (pollTid) { clearInterval(pollTid); pollTid=null; }
+  try { return fetch(`${SUPABASE_URL}/rest/v1/rooms?id=eq.${id}`,{method:'DELETE',keepalive:true,headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY}}).catch(()=>{}); }
+  catch(e){ return null; }
+}
+window.addEventListener('arcade:leave',e=>{
+  const p=sendLeave(); if (!p) return;
+  e.preventDefault();
+  const href=e.detail&&e.detail.href||'arcade.html';
+  Promise.race([p,new Promise(res=>setTimeout(res,1500))]).then(()=>{ location.href=href; });
 });
+window.addEventListener('pagehide',()=>{ sendLeave(); });
 GAMEKIT.rating(GAME,{mount:'#rating-section'});
 
 resize();

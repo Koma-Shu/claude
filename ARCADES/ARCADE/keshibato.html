@@ -190,7 +190,7 @@ ja:{
   create_room:'部屋を作る', join_room:'部屋に入る',
   enter_code:'ルームコードを入力', join:'入室',
   room_code_label:'ルームコード', start_game:'ゲーム開始', to_title:'タイトルへ',
-  waiting:'他のプレイヤーを待っています…', connecting:'接続中…',
+  waiting:'他のプレイヤーを待っています…', connecting:'接続中…', creating:'部屋を作成中…',
   connected:'接続しました', disconnected:'切断されました', error:'エラー',
   connect_fail:'接続できませんでした。コードを確認し、もう一度お試しください（通信環境によっては繋がらない場合があります）',
   need_tables:'オンライン対戦用のテーブルが未作成です。Supabaseで supabase_migrate_v4.sql と supabase_migrate_v5.sql を実行してください',
@@ -218,7 +218,7 @@ ja:{
   already_started:'この部屋はすでにゲーム中です',
   host_left:'ホストが退出しました',
   player_left:'{0} が退出しました',
-  all_left:'対戦相手が全員退出しました',
+  all_left:'対戦相手が全員退出しました', opp_left:'相手が退出しました',
   wait_flick:'ホストに送信中…',
   turn_skipped:'{0} の応答がないためターンをスキップしました',
   host_lost:'ホストからの応答がありません（接続を確認中…）',
@@ -234,7 +234,7 @@ en:{
   create_room:'Create Room', join_room:'Join Room',
   enter_code:'Enter Room Code', join:'Join',
   room_code_label:'Room Code', start_game:'Start Game', to_title:'To Title',
-  waiting:'Waiting for players…', connecting:'Connecting…',
+  waiting:'Waiting for players…', connecting:'Connecting…', creating:'Creating room…',
   connected:'Connected', disconnected:'Disconnected', error:'Error',
   connect_fail:'Could not connect. Check the code and try again (some networks may block the connection).',
   need_tables:'Online tables are missing — run supabase_migrate_v4.sql and v5.sql in Supabase.',
@@ -262,7 +262,7 @@ en:{
   already_started:'That room is already playing',
   host_left:'The host left the game',
   player_left:'{0} left the game',
-  all_left:'All opponents have left',
+  all_left:'All opponents have left', opp_left:'Your opponent left',
   wait_flick:'Sending to host…',
   turn_skipped:'{0} did not respond — turn skipped',
   host_lost:'No response from the host (checking connection…)',
@@ -396,22 +396,28 @@ async function sbReq(path,opts={}){
 // than what they already applied.
 let sendChain=Promise.resolve(), HOST_SEQ=0, lastHseq=0, lastHostSend=0, lastHostMsgAt=0;
 // Each POST is aborted after POST_TIMEOUT so one hung request (mobile
-// networks) cannot stall the whole queue; a late insert is harmless because
-// guests drop anything whose hseq is not newer. A heartbeat is a full
-// snapshot with the newest hseq, so when the queue is busy it skips it.
-const POST_TIMEOUT=7000;
+// networks) cannot stall the whole queue; a failed POST is retried once, in
+// place, so the order is kept. A late or duplicate insert is harmless: guests
+// drop anything whose hseq is not newer, the host rejects a stale/duplicate
+// flick (round+shot) and a repeated hello/leave is idempotent. A heartbeat is
+// a full snapshot with the newest hseq, so when the queue is busy it skips it.
+const POST_TIMEOUT=7000, RETRY_TIMEOUT=5000;
 let sendPending=0;
 function rmSend(payload,keepalive,urgent){
   if(!RM_ROOM) return;
   if(IS_HOST){ payload={...payload,hseq:++HOST_SEQ}; lastHostSend=Date.now(); }
-  const body=JSON.stringify({room:RM_ROOM,sender:RM_ME,payload});
-  const post=()=>{
+  const room=RM_ROOM, body=JSON.stringify({room,sender:RM_ME,payload});
+  // goodbye on leave / page close: cannot wait for the queue. keepalive fetch
+  // WITHOUT an AbortController signal — a signalled keepalive request can be
+  // cancelled with the unloading document, so the 'leave' never arrived.
+  if(keepalive) return sbReq('/rest/v1/room_messages',{method:'POST',keepalive:true,body}).catch(()=>{});
+  const once=ms=>{
     const ac=(typeof AbortController!=='undefined')?new AbortController():null;
-    const tm=ac?setTimeout(()=>{ try{ac.abort();}catch(_){} },POST_TIMEOUT):null;
-    return sbReq('/rest/v1/room_messages',{method:'POST',keepalive:!!keepalive,body,...(ac?{signal:ac.signal}:{})})
-      .catch(()=>{}).finally(()=>{ if(tm) clearTimeout(tm); });
+    const tm=ac?setTimeout(()=>{ try{ac.abort();}catch(_){} },ms):null;
+    return sbReq('/rest/v1/room_messages',{method:'POST',body,...(ac?{signal:ac.signal}:{})})
+      .finally(()=>{ if(tm) clearTimeout(tm); });
   };
-  if(keepalive){ post(); return; }          // goodbye on page close: cannot wait for the queue
+  const post=()=>once(POST_TIMEOUT).catch(()=>{ if(urgent||RM_ROOM!==room) return; return once(RETRY_TIMEOUT).catch(()=>{}); });
   if(urgent&&sendPending>0){ post(); return; }
   sendPending++;
   sendChain=sendChain.then(post).finally(()=>{ sendPending--; });
@@ -441,23 +447,27 @@ function rmStart(onMsg){
 function rmStop(){ RM_GEN++; if(RM_TID){clearTimeout(RM_TID);RM_TID=null;} }
 
 function createRoom(){
+  if(RM_ROOM) return;                                      // already creating / in a room
   const myName=(document.getElementById('ol-name').value.trim()||T('player_n',1)).slice(0,10);
   const code=genCode();
   MODE='online';
   RM_ROOM=code; RM_ME='host'; RM_SEQ=0; myPeerId='host';
-  IS_HOST=true; LOCAL_IDX=0; olStarted=false; goneP=new Set(); shotNo=0; HOST_SEQ=0;
+  IS_HOST=true; LOCAL_IDX=0; olStarted=false; goneP=new Set(); shotNo=0; HOST_SEQ=0; byeSent=false;
   lobbySlots=[{peerId:'host',name:myName,idx:0}];
   playerNames=[myName,'','',''];
-  olLobbyShow(code);
-  updateOnlineStartBtn();
+  // The code is shown only once the 'host-ready' row exists — a guest that
+  // joined earlier would get "room not found".
+  const cbtn=document.querySelector('#ol-entry .btn-primary'); cbtn.disabled=true;
+  setOlMsg(()=>T('creating'));
   // Verify the relay (room_messages) is reachable, then start polling.
   // keshibato needs ONLY room_messages — no `rooms` table dependency.
   // Prefer:return=representation so we learn our row's seq — polling starts
   // AFTER it, ignoring any stale messages left from a past room with this code.
   sbReq('/rest/v1/room_messages',{method:'POST',headers:{'Prefer':'return=representation'},
       body:JSON.stringify({room:code,sender:'host',payload:{type:'host-ready'}})})
-    .then(rows=>{ if(RM_ROOM!==code) return; if(rows&&rows[0]&&rows[0].seq)RM_SEQ=rows[0].seq; rmStart(hostOnMsg); })
-    .catch(e=>{ if(RM_ROOM!==code) return; RM_ROOM=null;
+    .then(rows=>{ cbtn.disabled=false; if(RM_ROOM!==code) return; if(rows&&rows[0]&&rows[0].seq)RM_SEQ=rows[0].seq;
+      olLobbyShow(code); updateOnlineStartBtn(); rmStart(hostOnMsg); })
+    .catch(e=>{ cbtn.disabled=false; if(RM_ROOM!==code) return; RM_ROOM=null; IS_HOST=false;
       setOlMsg(()=>e.message==='NO_TABLE'?T('need_tables'):T('error')+': '+e.message); });
 }
 
@@ -499,7 +509,8 @@ function hostPlayerLeft(sender){
   goneP.add(pi);
   const nm=playerNames[pi]; setGameMsg(()=>T('player_left',nm)); toast(T('player_left',nm));
   if(NUM_PLAYERS-goneP.size<2){            // nobody left to play against
-    toast(T('all_left')); leaveOnline(); showOnlineScreen(true); setOlMsg(()=>T('all_left')); return;
+    const f=NUM_PLAYERS===2?()=>T('opp_left'):()=>T('all_left');
+    toast(f()); leaveOnline(); showOnlineScreen(true); setOlMsg(f); return;
   }
   erasers.forEach(e=>{ if(e.player===pi){e.alive=false;e.vx=0;e.vy=0;} });
   if(phase==='aiming'){
@@ -538,13 +549,19 @@ async function joinRoom(){
   const btn=document.querySelector('#ol-join .btn-primary'); btn.disabled=true;
   try{
     // Fast path for a wrong code: no host has ever written to this room (or it said bye).
-    const last=await sbReq(`/rest/v1/room_messages?room=eq.${code}&sender=eq.host&order=seq.desc&limit=1&select=seq,created_at,payload`);
-    if(tok!==joinToken) return;
-    const m=last&&last[0];
+    // A host that has just created the room may still be writing 'host-ready':
+    // look again briefly before reporting a wrong code.
+    let m=null;
+    for(let i=0;i<3;i++){
+      if(i) await new Promise(r=>setTimeout(r,1000));
+      const last=await sbReq(`/rest/v1/room_messages?room=eq.${code}&sender=eq.host&order=seq.desc&limit=1&select=seq,created_at,payload`);
+      if(tok!==joinToken) return;
+      m=last&&last[0]; if(m) break;
+    }
     if(!m||(m.payload&&m.payload.type==='bye')||(Date.now()-Date.parse(m.created_at))>6*3600e3){
       setOlMsg(()=>T('no_room')); return;
     }
-    RM_ROOM=code; RM_ME='g'+Math.random().toString(36).slice(2,9); RM_SEQ=0; myPeerId=RM_ME;
+    RM_ROOM=code; RM_ME='g'+Math.random().toString(36).slice(2,9); RM_SEQ=0; myPeerId=RM_ME; byeSent=false;
     // Start polling after our own hello's seq — the host's lobby reply comes
     // later, and anything older is stale traffic from a previous session.
     const rows=await sbReq('/rest/v1/room_messages',{method:'POST',headers:{'Prefer':'return=representation'},
@@ -582,6 +599,7 @@ function guestReceive(d){
   if(d.type==='full'){olFail(()=>T('room_full'));return;}
   if(d.type==='started'){olFail(()=>T('already_started'));return;}
   if(d.type==='bye'){
+    byeSent=true;                       // the room is gone: no 'leave' back
     const inGame=!document.getElementById('scr-online').classList.contains('active');
     toast(T('host_left')); olFail(()=>T('host_left'));
     if(inGame) setGameMsg(()=>T('host_left'));
@@ -772,8 +790,16 @@ function updateOnlineStartBtn(){
 }
 
 // Leave the room (lobby, game or result). Tells the others, stops polling.
+// Tell the others we are gone — exactly once per room (button, ARCADE link and
+// pagehide can all fire). Returns the POST promise (or undefined).
+let byeSent=false;
+function olSayBye(){
+  if(!RM_ROOM||byeSent) return;
+  byeSent=true;
+  return rmSend(IS_HOST?{type:'bye'}:{type:'leave'},true);
+}
 function leaveOnline(){
-  if(RM_ROOM) rmSend(IS_HOST?{type:'bye'}:{type:'leave'},true);
+  olSayBye();
   rmStop(); RM_ROOM=null; joinToken++;
   netQ=[]; netBusy=false; netEpoch++; predictedFlick=-1;
   olStarted=false; goneP=new Set(); lobbySlots=[]; IS_HOST=false; LOCAL_IDX=0;
@@ -787,8 +813,18 @@ function leaveOnline(){
   setOlMsg('');
   showScreen('scr-title');
 }
-// Closing the tab / following the ARCADE link: best-effort goodbye.
-window.addEventListener('pagehide',()=>{ if(RM_ROOM) rmSend(IS_HOST?{type:'bye'}:{type:'leave'},true); });
+// "← ARCADE" link (nav.js): while the page is still alive, hold the navigation
+// until the goodbye is written (max 1.5 s) so the others learn we left.
+window.addEventListener('arcade:leave',e=>{
+  if(!RM_ROOM||byeSent) return;
+  const href=e.detail&&e.detail.href; if(!href) { olSayBye(); return; }
+  e.preventDefault();
+  const p=olSayBye();
+  let gone=false; const go=()=>{ if(gone) return; gone=true; location.href=href; };
+  Promise.resolve(p).then(go,go); setTimeout(go,1500);
+});
+// Closing the tab: best-effort goodbye (keepalive, no abort signal).
+window.addEventListener('pagehide',()=>{ olSayBye(); });
 
 // ═══════════════════════════════════════════════════
 // GAME LOGIC

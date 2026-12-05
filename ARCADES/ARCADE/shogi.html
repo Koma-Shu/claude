@@ -166,7 +166,7 @@ const LANG={
       again:'Play again',rematch:'Rematch (new game)',rematchReq:'Request rematch',rematchWait:'Waiting for host to start the rematch...',
       rematchAsked:'Opponent wants a rematch',rematchStarted:'Rematch started!',pushFail:'Network error: move could not be sent',
       stale:'(opponent not responding)',pushRetry:'Network error: resending your move...',
-      oppLeft:'Opponent left the room',leftWin:'Opponent left — you win!',leftLoss:'You left — opponent wins',
+      oppLeft:'Your opponent left',leftWin:'Opponent left — you win!',leftLoss:'You left — opponent wins',
       prevResult:'Last game: {r}'}
 };
 const HELP={
@@ -844,14 +844,16 @@ function setModeBtns(activeId){
 // Leave any online room: stop polling; a host whose room never started deletes it.
 // A started room is marked 'closed' so the opponent is told; leaving a game in progress
 // (after at least one move) forfeits it. The last player to leave deletes the room.
+// Returns a promise for the main write (used by the arcade:leave handler to wait for it).
 function leaveOnline(unloading=false){
   if(pollTid){clearInterval(pollTid);pollTid=null;}
   const ka=unloading?{keepalive:true}:{};
+  let done=Promise.resolve();
   if(roomId&&myRole==='host'&&waitingGuest){
-    sb(`/rest/v1/rooms?id=eq.${roomId}&status=eq.waiting`,{method:'DELETE',...ka}).catch(()=>{});
+    done=sb(`/rest/v1/rooms?id=eq.${roomId}&status=eq.waiting`,{method:'DELETE',...ka}).catch(()=>{});
   } else if(roomId&&(roomClosed||roomStatus==='closed')){
     sb(`/rest/v1/room_messages?room=eq.${roomId}`,{method:'DELETE',...ka}).catch(()=>{});
-    sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'DELETE',...ka}).catch(()=>{});
+    done=sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'DELETE',...ka}).catch(()=>{});
   } else if(roomId){
     if(!gameOver&&lastMoveCount>0){
       lastMoveCount++;
@@ -859,7 +861,7 @@ function leaveOnline(unloading=false){
       reportResult('loss');
     }
     const st=onlineState(); st.left=myColor;
-    sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'PATCH',...ka,
+    done=sb(`/rest/v1/rooms?id=eq.${roomId}`,{method:'PATCH',...ka,
       body:JSON.stringify({state:st,status:'closed',updated_at:new Date().toISOString()})}).catch(()=>{});
   }
   roomId=null; myRole=null; waitingGuest=false; roomStatus=''; rematchAsked=false; lastRemoteChange=0; flip=false;
@@ -870,6 +872,7 @@ function leaveOnline(unloading=false){
   document.getElementById('btn-join').disabled=false;
   document.getElementById('code-input').disabled=false;
   setOnlineMsg('');
+  return done;
 }
 document.getElementById('btn-cpu').addEventListener('click',()=>{
   leaveOnline();
@@ -1125,6 +1128,14 @@ resize();
 window.addEventListener('resize',()=>{resize();draw();});
 applyLang();
 startGame();
+// "← ARCADE" (nav.js): hold the navigation until the leave write lands (max 1.5 s) so the
+// opponent is told; pagehide stays as the fallback for closing the tab.
+window.addEventListener('arcade:leave',e=>{
+  if(mode!=='online'||!roomId) return;
+  e.preventDefault();
+  const href=e.detail&&e.detail.href||'../../arcade.html';
+  Promise.race([leaveOnline(true),new Promise(r=>setTimeout(r,1500))]).then(()=>{location.href=href;});
+});
 window.addEventListener('pagehide',()=>{ if(mode==='online'&&roomId) leaveOnline(true); });
 const hash=location.hash.slice(1).toUpperCase();
 if(/^[A-Z0-9]{6}$/.test(hash)){document.getElementById('btn-online').click();document.getElementById('code-input').value=hash;}

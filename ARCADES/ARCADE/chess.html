@@ -124,7 +124,7 @@ const LANG={
       createRoom:'ルームを作成',waiting:'相手の接続を待っています...',
       connected:'相手が接続しました！',joined:'接続しました！',youAre:'あなたは{c}です',
       createLabel:'ルームを作成するか参加してください',createFail:'作成失敗: ',joinFail:'参加失敗: ',
-      resigned:'{c}が投了',fifty:'50手ルール',material:'駒不足',left:'相手が退出',
+      resigned:'{c}が投了',fifty:'50手ルール',material:'駒不足',left:'相手が退出しました',
       promoTitle:'PROMOTION — 成駒を選択',newGame:'▶ もう一度',rematch:'↻ 再戦',rematchReq:'↻ 再戦をリクエスト',
       rematchSent:'再戦をリクエストしました。ホストの開始を待っています…',oppWantsRematch:'相手が再戦を希望しています！',
       rematchStart:'再戦開始！ {y}',oppLeft:'相手が退出しました（ルーム終了）',connErr:'通信エラー — 再送信します…',
@@ -142,7 +142,7 @@ const LANG={
       createRoom:'Create room',waiting:'Waiting for opponent...',
       connected:'Opponent joined!',joined:'Connected!',youAre:'You play {c}',
       createLabel:'Create or join a room',createFail:'Create failed: ',joinFail:'Join failed: ',
-      resigned:'{c} resigned',fifty:'50-move rule',material:'Insufficient material',left:'Opponent left',
+      resigned:'{c} resigned',fifty:'50-move rule',material:'Insufficient material',left:'Your opponent left',
       promoTitle:'PROMOTION — Choose piece',newGame:'▶ New game',rematch:'↻ Rematch',rematchReq:'↻ Request rematch',
       rematchSent:'Rematch requested. Waiting for the host to start…',oppWantsRematch:'Opponent wants a rematch!',
       rematchStart:'Rematch! {y}',oppLeft:'Opponent left (room closed)',connErr:'Network error — retrying…',
@@ -568,7 +568,7 @@ function turnText() {
 function endText() {
   const {winner,reason}=endInfo;
   const why=reason==='mate'?T('checkmate'):reason==='stalemate'?T('stalemate'):reason==='fifty'?T('fifty')
-    :reason==='material'?T('material'):T('resigned',{c:colorName(3-winner)});
+    :reason==='material'?T('material'):reason==='left'?T('left'):T('resigned',{c:colorName(3-winner)});
   const who=winner===3?T('draw'):mode==='local'?(winner===1?T('wWins'):T('bWins'))
     :winner===myColor?T('win'):mode==='cpu'?T('cpuWin'):T('opWin');
   return why+' — '+who;
@@ -879,15 +879,26 @@ async function pollRoom() {
   try {
     const rows=await sb(`/rest/v1/rooms?id=eq.${id}&select=status,state`);
     if (id!==roomId) return;
-    if (!rows||!rows.length) {
-      if (!waitingGuest) { oppGone=true; gameOver=true; setOnlineMsg([['oppLeft']]); stopPoll(); refreshUI(); }
-      return;
-    }
+    if (!rows||!rows.length) { if (!waitingGuest) oppLeftGame(); return; }
     const room=rows[0];
+    // The opponent left the page (see notifyLeave). Apply the final state first, so a mate / resign
+    // they made just before leaving keeps its real result (applyRemote ignores stale/duplicate moves).
+    if (room.status==='closed') { applyRemote(room.state); oppLeftGame(); return; }
     if (myRole==='host'&&waitingGuest) { if (room.status==='waiting') return; waitingGuest=false; }
     applyRemote(room.state);
   } catch(e) { console.warn('poll',e); }
   finally { pollBusy=false; }
+}
+// The opponent left (closed the room or deleted it): end the online game once. A game still in
+// progress counts as a win (one TRACK.result via finishGame's resultDone guard); a finished one is
+// not counted again.
+function oppLeftGame() {
+  if (oppGone) return;
+  oppGone=true; stopPoll(); closePromo();
+  if (!gameOver&&!waitingGuest) finishGame(myColor,'left');
+  gameOver=true; setOnlineMsg([['oppLeft']]); GAMEKIT.toast(T('left'));
+  if (roomId) deleteRoom(roomId);   // the leaver can no longer clean up
+  refreshUI();
 }
 function startPoll() { stopPoll(); pollTid=setInterval(pollRoom,1500); }
 function stopPoll() { if (pollTid) { clearInterval(pollTid); pollTid=null; } }
@@ -973,8 +984,35 @@ document.getElementById('btn-join').addEventListener('click',async()=>{
   finally { btn.disabled=false; }
 });
 document.getElementById('code-input').addEventListener('keydown',e=>{ if (e.key==='Enter') document.getElementById('btn-join').click(); });
-// A host who closes the tab before anyone joins leaves no orphan room behind.
-window.addEventListener('pagehide',()=>{ if (roomId&&myRole==='host'&&waitingGuest) deleteRoom(roomId,true); });
+// Leaving the page ("← ARCADE" or closing the tab) while in a room: tell the opponent once by
+// setting rooms.status='closed' (a separate column, so it can never be dropped by the opponent's
+// move counter or overwritten by a state push); an unfinished game counts as resigning, as in
+// leaveOnline(). A host who leaves before anyone joins just deletes the room.
+let leaveSent=false;
+function notifyLeave() {
+  if (leaveSent||mode!=='online'||!roomId) return null;
+  leaveSent=true;
+  const id=roomId;
+  stopPoll();
+  if (myRole==='host'&&waitingGuest) { deleteRoom(id,true); return null; }
+  if (oppGone) return null;
+  // A finished round's final state rides along, so it cannot be lost behind the closed marker.
+  // The status=neq.closed filter matches nothing if the opponent already left too: then nobody
+  // would remain to clean up, so delete the room ourselves.
+  const body={status:'closed',updated_at:new Date().toISOString()};
+  if (remoteSt&&remoteSt.winner>0&&(remoteSt.round||1)===round) body.state=remoteSt;
+  const p=fetch(SUPABASE_URL+'/rest/v1/rooms?id=eq.'+id+'&status=neq.closed',{method:'PATCH',keepalive:true,
+    headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Content-Type':'application/json','Prefer':'return=representation'},
+    body:JSON.stringify(body)}).then(r=>r.ok?r.json():null).then(rows=>{ if (rows&&!rows.length) deleteRoom(id,true); }).catch(()=>{});
+  if (!gameOver) finishGame(3-myColor,'resign');
+  return p;
+}
+window.addEventListener('arcade:leave',e=>{
+  const p=notifyLeave(); if (!p) return;
+  e.preventDefault();   // give the write up to ~1.5s, then navigate
+  Promise.race([p,new Promise(r=>setTimeout(r,1500))]).then(()=>{ location.href=e.detail.href; });
+});
+window.addEventListener('pagehide',()=>{ notifyLeave(); });
 
 document.getElementById('btn-resign').addEventListener('click',doResign);
 

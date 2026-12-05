@@ -660,7 +660,8 @@ function applyState(st){
 function onPoll(room){
   if(gameMode!=='online'||room.id!==roomId)return;
   if(!room.state)return;
-  // A leave marker is checked BEFORE the seq filter: the leaver's seq may be stale/colliding.
+  // Leave markers are checked BEFORE the seq filter: the leaver's seq may be stale/colliding.
+  if(room.status==='closed'){opponentLeft();return;}
   if(room.state.left!=null&&room.state.left!==myIdx){opponentLeft();return;}
   if(room.state.seq<=onlineSeq)return;
   applyState(room.state);
@@ -685,7 +686,7 @@ function enterOnline(id,role,state){
   makeSbar();
   applyState(state||initOnlineState());
   renderModeUI();
-  NETPLAY.startPoll(roomId,1500,onPoll);
+  NETPLAY.startPoll(roomId,1500,onPoll,{onGone:()=>{if(gameMode==='online')opponentLeft();}});
   SND.startBGM?.('game');
   afterTurnChange();
 }
@@ -705,23 +706,34 @@ function leaveOnline(){
   if(gameMode==='online'&&rid){
     // Tell the opponent we are gone; the last one out deletes the room.
     if(oppLeft)NETPLAY.deleteRoom(rid);
-    else{
-      // seq far ahead so it can never be mistaken for a stale state. The opponent may push
-      // (and overwrite the marker) before its next poll, so re-send it a few times;
-      // once the opponent has seen it, it deletes the room and these PATCHes are no-ops.
-      const st=getState({left:myIdx,seq:onlineSeq+1000});
-      queuePush(rid,st);
-      [2500,6000].forEach(ms=>setTimeout(()=>NETPLAY.pushState(rid,st).catch(()=>{}),ms));
-    }
+    else notifyLeave();
   }
   resetToSolo();
 }
+// Leaving while in a room ("Leave", "← ARCADE", closing the tab): an unconditional
+// status:'closed' write. It is not part of `state`, so neither a later state push nor the
+// receiver's seq filter can drop it; keepalive lets it outlive the navigation. Once per room.
+let leaveSent=null;
+function notifyLeave(){
+  if(gameMode!=='online'||!roomId||oppLeft||leaveSent===roomId)return;
+  leaveSent=roomId;
+  const rid=roomId;
+  NETPLAY.stopPoll();
+  try{
+    fetch(ARCADE_SB.url+`/rest/v1/rooms?id=eq.${rid}`,{method:'PATCH',keepalive:true,
+      headers:{'apikey':ARCADE_SB.key,'Authorization':'Bearer '+ARCADE_SB.key,
+        'Content-Type':'application/json','Prefer':'return=minimal'},
+      body:JSON.stringify({status:'closed',updated_at:new Date().toISOString()})}).catch(()=>{});
+  }catch(e){}
+}
+window.addEventListener('arcade:leave',notifyLeave);
+window.addEventListener('pagehide',notifyLeave);
 function opponentLeft(){
   const rid=roomId;
   oppLeft=true;
   NETPLAY.stopPoll();
   if(rid)NETPLAY.deleteRoom(rid);
-  GAMEKIT.toast(t('oppLeft'),3200);
+  GAMEKIT.toast(t('oppLeft'),5000);
   resetToSolo();
 }
 

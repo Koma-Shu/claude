@@ -114,7 +114,8 @@ const L={
   yourTurn:{ja:'あなたの番です',en:'Your turn'},oppTurn:{ja:'相手の番です…',en:'Opponent\'s turn…'},
   sending:{ja:'送信中…',en:'Sending…'},waitNext:{ja:'どちらかが「次のハンド」を押すと始まります',en:'Either player can start the next hand'},
   oppLeft:{ja:'相手が退出しました',en:'Opponent left the game'},
-  byFold:{ja:'フォールド勝ち',en:'opponent folded'},split:{ja:'引き分け（ポットを分配）',en:'Split pot'},
+  oppFolded:{ja:'相手がフォールド',en:'opponent folded'},youFolded:{ja:'フォールドしました',en:'You folded'},
+  foldedBy:{ja:'がフォールド',en:' folded'},toOpp:{ja:'は相手へ',en:' goes to opponent'},split:{ja:'引き分け（ポットを分配）',en:'Split pot'},
   matchWin:{ja:'マッチ勝利！',en:'Match won!'},matchLose:{ja:'マッチ敗北…',en:'Match lost…'},
   wins:{ja:'の勝ち',en:' wins'},turnOf:{ja:'の番です',en:'\'s turn'},
 };
@@ -575,9 +576,13 @@ function renderHU(){
     const r=hs.result;
     if(r.w<0){mt=t('split');mc='push';}
     else{
-      const why=r.kind==='fold'?t('byFold'):t(RNAMES[r.ranks[r.w]]);
-      if(gameMode==='online'){mt=(r.w===myIdx?t('win'):t('lose').replace('CPU',t('opp')))+` (${t('pot')} ${r.pot} · ${why})`;mc=r.w===myIdx?'win':'lose';}
-      else{mt=`${seatName(r.w)}${t('wins')}! (${t('pot')} ${r.pot} · ${why})`;mc='win';}
+      // fold results are written from each viewer's point of view (the folder is the loser, 1-r.w)
+      const fold=r.kind==='fold';
+      if(gameMode==='online'){
+        if(fold&&r.w!==myIdx)mt=`${t('youFolded')} (${t('pot')} ${r.pot}${t('toOpp')})`;
+        else mt=(r.w===myIdx?t('win'):t('lose').replace('CPU',t('opp')))+` (${t('pot')} ${r.pot} · ${fold?t('oppFolded'):t(RNAMES[r.ranks[r.w]])})`;
+        mc=r.w===myIdx?'win':'lose';
+      }else{mt=`${seatName(r.w)}${t('wins')}! (${t('pot')} ${r.pot} · ${fold?seatName(1-r.w)+t('foldedBy'):t(RNAMES[r.ranks[r.w]])})`;mc='win';}
     }
     if(hs.phase==='matchover'){
       const w=hs.stacks[0]>0?0:1;
@@ -715,10 +720,8 @@ function guestApply(st){
 function onPoll(room){
   if(gameMode!=='online'||!room||!room.state)return;
   const st=room.state;
-  if(st.left!=null&&st.left!==myIdx){
-    if(!oppLeft){oppLeft=true;NETPLAY.stopPoll();NETPLAY.deleteRoom(roomId);SND.sfx.lose&&SND.sfx.lose();renderHU();}
-    return;
-  }
+  // status 'closed' is set by the leaver's own write and survives a racing state push
+  if(room.status==='closed'||(st.left!=null&&st.left!==myIdx)){onOppLeft();return;}
   if(onlineRole==='guest'){if(guestApply(st))renderHU();return;}
   // host
   const pa=st.pendingAct;
@@ -742,7 +745,15 @@ function onPoll(room){
     }else staleSeen=st.seq;
   }else staleSeen=-1;
 }
-// Leaving the page (← ARCADE link, closing the tab, reload) while online: tell the opponent.
+function onOppLeft(){
+  if(gameMode!=='online'||oppLeft)return;
+  oppLeft=true;sending=false;clearTimeout(sendTid);NETPLAY.stopPoll();
+  if(roomId)NETPLAY.deleteRoom(roomId);
+  SND.sfx.lose&&SND.sfx.lose();renderHU();
+}
+// Leaving the page (← ARCADE link, closing the tab, reload) or the online game while online: tell the
+// opponent. Raw keepalive PATCH (no abort signal) of state.left + status 'closed' — the receiver checks
+// both before any seq check, and status is never overwritten by a racing pushState (state only).
 function sendLeftBeacon(){
   if(gameMode!=='online'||!roomId||oppLeft||leftSent===roomId||!hs)return;
   try{
@@ -750,10 +761,11 @@ function sendLeftBeacon(){
     const SB=window.ARCADE_SB||{url:'https://qveznkwqfjjtjxqxdyls.supabase.co',key:'sb_publishable_Eu8ppaJ-BxQvwGyj1UlNjw_vyywq8ge'};
     fetch(SB.url+'/rest/v1/rooms?id=eq.'+encodeURIComponent(roomId),{method:'PATCH',keepalive:true,
       headers:{'apikey':SB.key,'Authorization':'Bearer '+SB.key,'Content-Type':'application/json','Prefer':'return=minimal'},
-      body:JSON.stringify({state:st,updated_at:new Date().toISOString()})}).catch(()=>{});
+      body:JSON.stringify({state:st,status:'closed',updated_at:new Date().toISOString()})}).catch(()=>{});
     leftSent=roomId;   // send once
   }catch(e){}
 }
+window.addEventListener('arcade:leave',sendLeftBeacon);   // nav.js "← ARCADE" (page still alive)
 window.addEventListener('pagehide',sendLeftBeacon);
 window.addEventListener('beforeunload',sendLeftBeacon);
 function startOnline(){
@@ -764,14 +776,11 @@ function startOnline(){
   sbar=NETPLAY.statusBar(lang);
   sbar.set((onlineRole==='host'?t2('🌐 ホスト','🌐 Host'):t2('🌐 ゲスト','🌐 Guest'))+' · '+roomId);
   document.body.classList.add('online');
-  NETPLAY.startPoll(roomId,1200,onPoll);
+  NETPLAY.startPoll(roomId,1200,onPoll,{onGone:onOppLeft});
   renderCards();renderControls();
 }
 function leaveOnline(){
-  if(gameMode==='online'&&roomId&&!oppLeft&&hs){
-    const st=JSON.parse(JSON.stringify(lastPushed||hs));delete st.pendingAct;st.left=myIdx;st.gameOver=true;
-    NETPLAY.pushState(roomId,st).catch(()=>{});
-  }
+  sendLeftBeacon();
   NETPLAY.stopPoll();document.body.classList.remove('online');
   if(sbar){sbar.remove();sbar=null;}
   clearTimeout(sendTid);

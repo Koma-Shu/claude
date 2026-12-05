@@ -352,8 +352,10 @@ function applyState(st){
 
 function onPoll(room){
   if(gameMode!=='online'||room.id!==roomId)return;
+  // The leave marker is checked before the seq/dup check: a leaver that had not yet seen our
+  // last move writes the same seq we already hold, and that write must not be dropped.
+  if(room.state&&room.state.left!=null&&room.state.left!==myIdx){opponentLeft();return;}
   if(!room.state||room.state.seq<=onlineSeq)return;
-  if(room.state.left!=null&&room.state.left!==myIdx){opponentLeft();return;}
   const wasOver=gameOver;
   applyState(room.state);
   if(wasOver&&!gameOver){SND.startBGM?.('game');if(window.GAMEKIT)GAMEKIT.toast(t('rematchStart'));}
@@ -372,7 +374,8 @@ function startRematch(){
 
 function opponentLeft(){
   const id=roomId;
-  if(window.GAMEKIT)GAMEKIT.toast(t('oppLeft'),3500);
+  if(gameMode!=='online')return;
+  if(window.GAMEKIT)GAMEKIT.toast(t('oppLeft'),5000);
   leaveOnline(false);
   if(id&&NETPLAY.deleteRoom)NETPLAY.deleteRoom(id);
 }
@@ -635,11 +638,42 @@ const leaveBtn=mkBtn(t('leave'),'#dc2626',()=>leaveOnline(true));leaveBtn.id='le
 leaveBtn.style.display='none';
 [soloBtn,local2pBtn,onlineBtn,leaveBtn].forEach(b=>modeBar.appendChild(b));
 
-function leaveOnline(notify){
-  if(notify&&roomId&&gameMode==='online'){
-    // Tell the opponent (fire & forget); they delete the room when they see it.
-    NETPLAY.pushState(roomId,getState({left:myIdx,gameOver:true})).catch(()=>{});
+// Tell the opponent we left (once per online session): write a "left" marker, then delete the
+// room so that even if the opponent's next move overwrites the marker, their poll's onGone fires.
+// keepalive=true (pagehide): plain keepalive fetches that survive the page unloading.
+let leftSent=false;
+function sendLeft(keepalive){
+  if(leftSent||gameMode!=='online'||!roomId)return Promise.resolve();
+  leftSent=true;
+  const rid=roomId,st=getState({left:myIdx,gameOver:true});
+  if(keepalive){
+    const H={'apikey':ARCADE_SB.key,'Authorization':'Bearer '+ARCADE_SB.key,'Content-Type':'application/json','Prefer':'return=minimal'};
+    const base=ARCADE_SB.url+'/rest/v1/';
+    try{fetch(base+'rooms?id=eq.'+rid,{method:'PATCH',keepalive:true,headers:H,
+      body:JSON.stringify({state:st,updated_at:new Date().toISOString()})}).catch(()=>{});}catch(e){}
+    try{fetch(base+'rooms?id=eq.'+rid,{method:'DELETE',keepalive:true,headers:H}).catch(()=>{});}catch(e){}
+    try{fetch(base+'room_messages?room=eq.'+rid,{method:'DELETE',keepalive:true,headers:H}).catch(()=>{});}catch(e){}
+    return Promise.resolve();
   }
+  return NETPLAY.pushState(rid,st).catch(()=>{}).then(()=>NETPLAY.deleteRoom(rid)).catch(()=>{});
+}
+// "← ARCADE" (nav.js): notify while the page is still alive (up to ~1.5s), then navigate.
+window.addEventListener('arcade:leave',e=>{
+  if(leftSent||gameMode!=='online'||!roomId)return;
+  e.preventDefault();
+  const href=e.detail&&e.detail.href;
+  NETPLAY.stopPoll();
+  let gone=false;const go=()=>{if(gone)return;gone=true;if(href)location.href=href;};
+  sendLeft(false).then(go);
+  setTimeout(go,1500);
+});
+// Tab closed / any other navigation: fallback.
+window.addEventListener('pagehide',()=>{sendLeft(true);});
+// Restored from the back/forward cache after we already left: the room is gone.
+window.addEventListener('pageshow',e=>{if(e.persisted&&leftSent&&gameMode==='online')leaveOnline(false);});
+
+function leaveOnline(notify){
+  if(notify&&roomId&&gameMode==='online')sendLeft(false);
   NETPLAY.stopPoll();
   if(sbar){sbar.remove();sbar=null;}
   onlineRole=null;roomId=null;onlineSeq=-1;round=0;
@@ -648,14 +682,14 @@ function leaveOnline(notify){
 
 function enterOnline(role,id,state){
   closeHandoff();
-  roomId=id;gameMode='online';onlineRole=role;myIdx=role==='host'?0:1;onlineSeq=-1;round=0;
+  roomId=id;gameMode='online';onlineRole=role;myIdx=role==='host'?0:1;onlineSeq=-1;round=0;leftSent=false;
   scores={p1:0,p2:0};
   board=null; // no animation for the initial state
   if(sbar)sbar.remove();
   sbar=NETPLAY.statusBar(lang);
   initBoard();
   applyState(state||{board:Array.from({length:ROWS},()=>new Array(COLS).fill(0)),turn:P1,gameOver:false,winner:0,seq:0});
-  NETPLAY.startPoll(roomId,1200,onPoll);
+  NETPLAY.startPoll(roomId,1200,onPoll,{onGone:opponentLeft});
   SND.startBGM?.('game');
   relabel();
   afterTurnChange();

@@ -94,7 +94,7 @@ const L={
   easy:{ja:'弱',en:'Easy'},normal:{ja:'普通',en:'Normal'},hard:{ja:'強',en:'Hard'},diff:{ja:'難易度',en:'Difficulty'},
   aPass:{ja:'パス',en:'passed'},aClear:{ja:'場が流れた',en:'field cleared'},aRev:{ja:'革命！',en:'Revolution!'},aRevBack:{ja:'革命返し！',en:'Counter-revolution!'},
   aOut:{ja:'上がり！',en:'out!'},
-  oppLeft:{ja:'相手が退出しました — CPU対戦に戻ります',en:'Opponent left — back to vs CPU'},
+  oppLeft:{ja:'相手が退出しました（オンライン対戦終了）',en:'Your opponent left (online game ended)'},
 };
 let lang=GAMEKIT.lang();
 const t=k=>(L[k]&&L[k][lang])||k;
@@ -110,6 +110,7 @@ let myIdx=0;         // index of the hand shown at the bottom (0=host/solo, 1=gu
 let onlineRole=null; // 'host' | 'guest'
 let roomId=null,onlineSeq=-1,sbar=null;
 let trackSent=false,cpuTid=null,handoffOv=null,needHandoff=false,pushQ=Promise.resolve();
+let leftNote=null; // set when the online opponent left: 'mid' | 'over' (game had already finished)
 
 let hands,field,turn,lastPlayer,passed,finishOrder,gameOver,selected=new Set(),cut8flash,rev,lastAct,round=0;
 
@@ -156,7 +157,7 @@ function setup(){
   loadState(computeInitState());
   if(gameMode!=='online')myIdx=0;
   needHandoff=gameMode==='local2p'; // privacy: always hand the device over at the start of a local game
-  selected=new Set();trackSent=false;
+  selected=new Set();trackSent=false;leftNote=null;
   syncNpPicker();
   if(gameMode==='online'&&onlineRole==='host')pushOnline();
   afterTurnChange();
@@ -458,6 +459,11 @@ function onGameOver(){
 }
 function renderResult(){
   const m=$('winmsg'),rl=$('ranklist');
+  if(leftNote){
+    m.textContent='🚪 '+t('oppLeft');m.style.color='#ffd27a';
+    rl.textContent=leftNote==='over'?finishOrder.map((p,i)=>`${rankName(i)}: ${playerLabel(p)}`).join('   '):'';
+    return;
+  }
   if(!gameOver){m.textContent='';rl.textContent='';return;}
   const myRank=finishOrder.indexOf(myIdx);
   if(gameMode==='local2p'){
@@ -504,17 +510,11 @@ function applyState(st){
 }
 let repushKey=null;
 function onPoll(room){
-  if(gameMode!=='online'||!room||!room.state)return;
+  if(gameMode!=='online'||leaveSent||!room||!room.state)return;
   const st=room.state;
-  if(st.left&&st.left!==onlineRole){
-    // the other human left: fall back to solo
-    const rid=roomId;
-    leaveOnline(false);
-    if(rid)setTimeout(()=>NETPLAY.deleteRoom(rid),3000);
-    GAMEKIT.toast(t('oppLeft'),3500);
-    gameMode='solo';myIdx=0;setup();
-    return;
-  }
+  // status 'closed' is written by a leaving player outside the state, so later state pushes
+  // (e.g. our own CPU moves) cannot overwrite it; state.left is the older in-state marker.
+  if(room.status==='closed'||(st.left&&st.left!==onlineRole)){oppLeft(true);return;}
   if(onlineRole==='host'&&(st.round||0)<round){
     // stale move from a previous round (e.g. guest moved while we started a new game): re-assert ours
     const k=st.round+':'+st.seq;
@@ -524,19 +524,56 @@ function onPoll(room){
   if(!applyState(st))return;
   afterTurnChange();
 }
-// notify=true tells the other side we left (it falls back to solo); the host also deletes the room.
+// The other human left (or the room is gone): end the online game. Input and CPUs stop
+// (onlineRole=null), the board stays with a notice; New game / mode buttons go back to vs CPU.
+// No TRACK for an abandoned game (neither side reports one).
+function oppLeft(delRoom){
+  if(gameMode!=='online'||!onlineRole)return;
+  const rid=roomId;
+  leaveOnline(false);
+  if(delRoom&&rid)setTimeout(()=>NETPLAY.deleteRoom(rid),3000);
+  clearPending();
+  leftNote=gameOver?'over':'mid';
+  if(!gameOver)SND.stopBGM&&SND.stopBGM();
+  GAMEKIT.toast(t('oppLeft'),4000);
+  render();
+}
+// Tell the opponent we left: one PATCH that sets status 'closed' (never overwritten by state
+// pushes) plus state.left. keepalive lets it outlive the page; no AbortController signal.
+let leaveSent=false;
+function sendLeave(){
+  if(leaveSent||!roomId||gameMode!=='online'||!onlineRole||!hands)return Promise.resolve();
+  leaveSent=true;
+  let st;try{st=JSON.parse(JSON.stringify(getState()));}catch(_){st={};}
+  st.left=onlineRole;st.ended=true;
+  const SB=window.ARCADE_SB;
+  try{
+    return fetch(SB.url+'/rest/v1/rooms?id=eq.'+encodeURIComponent(roomId),{method:'PATCH',keepalive:true,
+      headers:{'apikey':SB.key,'Authorization':'Bearer '+SB.key,'Content-Type':'application/json','Prefer':'return=minimal'},
+      body:JSON.stringify({state:st,status:'closed',updated_at:new Date().toISOString()})}).catch(()=>{});
+  }catch(_){return Promise.resolve();}
+}
+// notify=true tells the other side we left; the host also deletes the room.
 function leaveOnline(notify=true){
   const rid=roomId,role=onlineRole;
+  let sent=null;
+  if(notify&&rid&&gameMode==='online')sent=sendLeave();
   NETPLAY.stopPoll();document.body.classList.remove('online');
   if(sbar){sbar.remove();sbar=null;}
-  if(notify&&rid&&gameMode==='online'&&hands){
-    const st=JSON.parse(JSON.stringify(getState()));
-    st.left=role;st.ended=true;
-    pushQ=pushQ.then(()=>NETPLAY.pushState(rid,st)).catch(()=>{})
-      .then(()=>{if(role==='host')setTimeout(()=>NETPLAY.deleteRoom(rid),10000);});
-  }
+  if(sent&&role==='host')sent.then(()=>setTimeout(()=>NETPLAY.deleteRoom(rid),10000));
   onlineRole=null;roomId=null;onlineSeq=-1;repushKey=null;
 }
+// "← ARCADE" (nav.js): hold the navigation until the leave notice is written (max 1.5s).
+window.addEventListener('arcade:leave',e=>{
+  if(gameMode!=='online'||!roomId||!onlineRole||leaveSent)return;
+  const href=e.detail&&e.detail.href;
+  if(!href)return;
+  e.preventDefault();
+  const p=sendLeave();
+  Promise.race([p,new Promise(r=>setTimeout(r,1500))]).then(()=>{location.href=href;});
+});
+// Tab close / any other navigation: best-effort keepalive write.
+window.addEventListener('pagehide',()=>{sendLeave();});
 function makeSbar(){
   if(sbar)sbar.remove();
   sbar=NETPLAY.statusBar(lang);sbar.online(onlineRole);document.body.classList.add('online');
@@ -551,6 +588,7 @@ $('playbtn').onclick=()=>{
 };
 $('passbtn').onclick=()=>{if(turn===myIdx&&!handoffOv&&field)doPass(myIdx);};
 $('newbtn').onclick=()=>{
+  if(leftNote&&gameMode==='online'&&!onlineRole){gameMode='solo';myIdx=0;}
   if(gameMode==='online'&&onlineRole!=='host')return; // guest follows the host's rematch
   SND.startBGM&&SND.startBGM('game');
   setup();
@@ -595,23 +633,23 @@ function initUI(){
         leaveOnline();
         roomId=id;onlineRole='host';myIdx=0;gameMode='online';
         clearPending();
-        onlineSeq=-1;round=0;trackSent=false;
+        onlineSeq=-1;round=0;trackSent=false;leaveSent=false;leftNote=null;
         applyState(room.state||pend);
         makeSbar();
         SND.startBGM&&SND.startBGM('game');
         afterTurnChange();
-        NETPLAY.startPoll(roomId,1200,onPoll);
+        NETPLAY.startPoll(roomId,1200,onPoll,{onGone:()=>oppLeft(false)});
       },
       onJoin:(room,tok)=>{
         leaveOnline();
         roomId=room.id;onlineRole='guest';myIdx=1;gameMode='online';
         clearPending();
-        onlineSeq=-1;round=0;trackSent=false;
+        onlineSeq=-1;round=0;trackSent=false;leaveSent=false;leftNote=null;
         applyState(room.state);
         makeSbar();
         SND.startBGM&&SND.startBGM('game');
         afterTurnChange();
-        NETPLAY.startPoll(roomId,1200,onPoll);
+        NETPLAY.startPoll(roomId,1200,onPoll,{onGone:()=>oppLeft(false)});
       },
       onCancel:()=>{}
     });

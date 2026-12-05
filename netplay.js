@@ -416,9 +416,20 @@ function showLobby(opts){
       codeRow.style.display='flex';codeRow.style.flexDirection='column';codeRow.style.gap='6px';codeRow.style.alignItems='center';
       createBtn.style.display='none';sep.style.display='none';joinRow.style.display='none';
       setStatus(P('相手の接続を待っています…','Waiting for opponent…'));
+      let goneN=0;
       waitTid=setInterval(async()=>{
         try{const room=await getRoom(id);
-          if(room&&room.status==='playing'&&waitTid){clearInterval(waitTid);waitTid=null;hostedId=null;closeLobby();opts.onHost&&opts.onHost(id,room);}
+          if(!waitTid)return;
+          if(room&&room.status==='playing'){clearInterval(waitTid);waitTid=null;hostedId=null;closeLobby();opts.onHost&&opts.onHost(id,room);return;}
+          // The guest joined and left again before we saw 'playing' (status 'closed'),
+          // or the row vanished: this room is dead — reset the lobby so the host can retry.
+          if((room&&room.status!=='waiting')||(!room&&++goneN>=2)){
+            clearInterval(waitTid);waitTid=null;hostedId=null;
+            if(room)deleteRoom(id);
+            codeRow.style.display='none';createBtn.style.display='';createBtn.disabled=false;
+            sep.style.display='';joinRow.style.display='';
+            setStatus(P('相手が退出しました。もう一度部屋を作成してください','Your opponent left. Create a new room to try again'));
+          }else if(room)goneN=0;
         }catch(_){}
       },1500);
     }catch(e){createBtn.disabled=false;setStatus(errPair(e));}
@@ -447,7 +458,26 @@ function showLobby(opts){
     closeLobby();
   }
   cancelBtn.onclick=()=>{cancel();opts.onCancel&&opts.onCancel();};
-  function closeLobby(){unLang();if(ov.parentNode)ov.parentNode.removeChild(ov);}
+  // Host leaves the page while still waiting (← ARCADE link or tab close): delete the
+  // orphan 'waiting' room so no later guest joins a dead room.
+  const delWaiting=(id,keepalive)=>fetch(SB_URL+`/rest/v1/rooms?id=eq.${id}&status=eq.waiting`,
+    {method:'DELETE',keepalive:!!keepalive,headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY}}).catch(()=>{});
+  const onArcLeave=e=>{
+    if(!hostedId)return;
+    const id=hostedId;hostedId=null;
+    if(waitTid){clearInterval(waitTid);waitTid=null;}
+    const href=e.detail&&e.detail.href;
+    if(href&&e.cancelable){
+      e.preventDefault();
+      let gone=false;const go=()=>{if(!gone){gone=true;location.href=href;}};
+      delWaiting(id,true).then(go);setTimeout(go,1500);
+    }else delWaiting(id,true);
+  };
+  const onHide=()=>{if(hostedId){const id=hostedId;hostedId=null;delWaiting(id,true);}};
+  window.addEventListener('arcade:leave',onArcLeave);
+  window.addEventListener('pagehide',onHide);
+  function closeLobby(){unLang();window.removeEventListener('arcade:leave',onArcLeave);window.removeEventListener('pagehide',onHide);
+    if(ov.parentNode)ov.parentNode.removeChild(ov);}
   return{el:ov,close:cancel,setLang:l=>relabel(l)};
 }
 

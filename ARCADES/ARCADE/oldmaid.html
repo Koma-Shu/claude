@@ -381,7 +381,7 @@ function startOnline(role,id,st){
   gameMode='online';onlineRole=role;roomId=id;myIdx=role==='guest'?1:0;
   applyState(st);onlineSeq=st.seq||0;resetResult();
   if(sbar)sbar.remove();sbar=NETPLAY.statusBar(lang);sbar.online(role);
-  NETPLAY.startPoll(roomId,1200,onPoll);
+  NETPLAY.startPoll(roomId,1200,onPoll,{onGone:opponentLeft});
   relabel();
   if(gameOver){endGame();return;}
   later(startTurn,500);
@@ -390,12 +390,30 @@ function stopOnline(){
   NETPLAY.stopPoll();if(sbar){sbar.remove();sbar=null;}
   gameMode='solo';onlineRole=null;roomId=null;
 }
+// Tell the opponent we left (once: stopOnline clears roomId). Sent directly with keepalive instead of
+// the queued pushState so it is not stuck behind pending writes and survives navigation/tab close.
+// The receiver checks state.left before its seq check; the room is also deleted, so even if a move
+// of theirs overwrites the marker, their poll's onGone ends the game with the same message.
+function sendLeft(){
+  const id=roomId,S=window.ARCADE_SB;if(!id||!S)return;
+  const st=JSON.parse(JSON.stringify(Object.assign(getState(),{left:myIdx})));
+  const h={apikey:S.key,Authorization:'Bearer '+S.key,'Content-Type':'application/json',Prefer:'return=minimal'};
+  const u=S.url+'/rest/v1/rooms?id=eq.'+encodeURIComponent(id);
+  try{fetch(u,{method:'PATCH',headers:h,keepalive:true,body:JSON.stringify({state:st,updated_at:new Date().toISOString()})}).catch(()=>{});}catch(e){}
+  try{fetch(u,{method:'DELETE',headers:h,keepalive:true}).catch(()=>{});}catch(e){}
+}
 function leaveOnline(){
-  const id=roomId;
-  if(id){const st=JSON.parse(JSON.stringify(Object.assign(getState(),{left:myIdx})));NETPLAY.pushState(id,st).catch(()=>{});}
+  sendLeft();
   stopOnline();setup();
 }
+// "← ARCADE" (nav.js) and closing/navigating away: notify the opponent while the page is still alive.
+let leftByNav=false;
+function leaveByNav(){if(gameMode==='online'&&roomId){sendLeft();stopOnline();leftByNav=true;}}
+window.addEventListener('arcade:leave',leaveByNav);
+window.addEventListener('pagehide',leaveByNav);
+window.addEventListener('pageshow',e=>{if(e.persisted&&leftByNav){leftByNav=false;setup();}});
 function opponentLeft(){
+  if(gameMode!=='online')return;
   const id=roomId;stopOnline();
   if(id)NETPLAY.deleteRoom(id);
   if(window.GAMEKIT)GAMEKIT.toast(t('oppLeft'),3500);

@@ -147,7 +147,7 @@ const LANG = {
       cpuPass:'CPU はパス → もう一度あなたの番',youPassCpu:'打てる場所がないのでパス → CPU が続けます',
       resignedBy:'{p}が投了',timeoutBy:'{p}の時間切れ',
       again:'もう一度',rematch:'再戦',rematchStart:'再戦開始！あなたは{c}です',
-      roomClosed:'ルームが閉じられました',syncErr:'通信エラー — 再同期しました',
+      roomClosed:'ルームが閉じられました',oppLeft:'相手が退出しました',syncErr:'通信エラー — 再同期しました',
       connecting:'接続中...',youAre:'あなたは{c}'},
   en:{yourTurn:'Your turn (Black)',cpuThink:'CPU thinking...',blackTurn:'⬛ Black\'s turn',whiteTurn:'⬜ White\'s turn',
       end:'Game over',win:'You win! 🎉',cpuWin:'CPU wins',
@@ -170,7 +170,7 @@ const LANG = {
       cpuPass:'CPU passes — your turn again',youPassCpu:'No legal move — you pass, CPU continues',
       resignedBy:'{p} resigned',timeoutBy:'{p} ran out of time',
       again:'New game',rematch:'Rematch',rematchStart:'Rematch! You play {c}',
-      roomClosed:'The room was closed',syncErr:'Network error — resynced',
+      roomClosed:'The room was closed',oppLeft:'Your opponent left',syncErr:'Network error — resynced',
       connecting:'Connecting...',youAre:'You play {c}'}
 };
 let lang = GAMEKIT.lang();
@@ -661,6 +661,38 @@ function leaveRoom() {
   }
   roomId=null; myRole=null; waitingGuest=false; busyNet=false; lastMoves=-1; round=1; hostColor=1;
 }
+// Leaving the page while in a room: tell the opponent. An unconditional status:'closed' write
+// (not part of the moves/round compare-and-swap, so it can't be rejected or skipped by the
+// receiver's "not newer" check). keepalive lets it outlive the navigation. Sent once per room.
+// Also used when switching to CPU / local mode from inside a room.
+let leaveSent = null;
+function notifyLeave() {
+  if (mode!=='online' || !roomId || leaveSent===roomId) return;
+  leaveSent = roomId;
+  const rid = roomId, waiting = myRole==='host' && waitingGuest;
+  stopPoll();
+  try {
+    fetch(SUPABASE_URL+`/rest/v1/rooms?id=eq.${rid}`, {
+      method: waiting ? 'DELETE' : 'PATCH', keepalive: true,
+      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Content-Type':'application/json','Prefer':'return=minimal'},
+      body: waiting ? undefined : JSON.stringify({status:'closed',updated_at:new Date().toISOString()})
+    }).catch(()=>{});
+  } catch(e) {}
+}
+window.addEventListener('arcade:leave', notifyLeave);
+window.addEventListener('pagehide', notifyLeave);
+// The opponent left (status 'closed') or the room row is gone: end the online game here.
+// No TRACK result is recorded for an abandoned game (same as before).
+function opponentGone(msgKey) {
+  const rid = roomId;
+  stopPoll(); roomId=null; myRole=null; waitingGuest=false; busyNet=false; gameOver=true; validMoves=[];
+  if (cpuTid) { clearTimeout(cpuTid); cpuTid=null; }
+  if (msgKey==='oppLeft' && rid) sb(`/rest/v1/rooms?id=eq.${rid}`,{method:'DELETE',headers:{Prefer:'return=minimal'}}).catch(()=>{});
+  resetOnlinePanel();
+  setStatus(()=>T(msgKey)); setOnlineMsg(()=>T(msgKey), true);
+  GAMEKIT.toast(T(msgKey), 4000);
+  draw(); updateButtons();
+}
 function resetOnlinePanel() {
   document.getElementById('btn-create').style.display='';
   document.getElementById('join-row').style.display='';
@@ -668,6 +700,7 @@ function resetOnlinePanel() {
   setOnlineMsg('');
 }
 function leaveOnline(newMode, btnId) {
+  notifyLeave();
   leaveRoom();
   mode=newMode;
   setModeBtns(btnId);
@@ -781,12 +814,9 @@ async function pollRoom() {
   try {
     const rows=await sb(`/rest/v1/rooms?id=eq.${rid}`);
     if (rid !== roomId) return;              // left / switched room while waiting
-    if (!rows||!rows.length) {
-      stopPoll(); gameOver=true; roomId=null; waitingGuest=false;
-      setStatus(()=>T('roomClosed')); setOnlineMsg(()=>T('roomClosed'), true);
-      draw(); updateButtons(); return;
-    }
+    if (!rows||!rows.length) { opponentGone(waitingGuest ? 'roomClosed' : 'oppLeft'); return; }
     const room=rows[0], st=room.state;
+    if (room.status==='closed') { opponentGone('oppLeft'); return; }
     if (waitingGuest) {
       if (room.status!=='playing') return;
       waitingGuest=false;
